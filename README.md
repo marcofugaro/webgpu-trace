@@ -2,7 +2,8 @@
 
 Measures a WebGPU page's frames on a Mac's GPU with Instruments: the GPU time per frame (vertex, fragment and
 compute), each pass's share of it, and what each effect costs, switching it off and on. It works with any WebGPU page,
-and with three.js's `WebGPURenderer` names the passes after their scenes and render targets.
+raw WebGPU or any library's, and with three.js's `WebGPURenderer` names the passes after their scenes and render
+targets.
 
 ## Requirements
 
@@ -39,9 +40,17 @@ npx webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
 ```
 
 The page loads from the project's files, so no dev server is needed. It runs in Node without a browser, on Dawn
-(Chrome's WebGPU) on the Metal GPU, at a steady 60 frames a second, with happy-dom as its DOM: CSS isn't loaded,
-nothing is laid out, and 2D canvases draw nothing. Its `requestAnimationFrame` callbacks make the frames. The report
-prints in the terminal, and the recording is saved as a `.trace` file to open in Instruments.
+(Chrome's WebGPU) on the Metal GPU, at a steady 60 frames a second, with happy-dom as its DOM. Its
+`requestAnimationFrame` callbacks make the frames. The report prints in the terminal, and the recording is saved as a
+`.trace` file to open in Instruments.
+
+The page's scripts run as in a browser: classic scripts first, in the global scope, then module scripts, inline or
+not, with bare imports from the project's `node_modules` or from the page's import map, and `https:` imports
+downloaded once. `DOMContentLoaded` and `load` fire after them. CSS isn't loaded and nothing is laid out: every
+element measures as big as the window, unless its inline style sets its size in pixels, so a canvas sized from its
+`clientWidth`, `getBoundingClientRect()` or a `ResizeObserver` fills the window, and an `IntersectionObserver` sees
+it in view. 2D canvases draw nothing, and workers have no WebGPU: a page that renders from a worker, through an
+`OffscreenCanvas`, can't be timed.
 
 The page's code runs as Node code, without a browser's sandbox, so webgpu-trace opens only local pages: run it on code
 you trust.
