@@ -302,6 +302,13 @@ try {
   const hot = summary.thermal.filter((thermal) => thermal && thermal !== 'Nominal')
   if (hot.length > 0)
     warnings.push(`The Mac's thermal state reached ${hot.at(-1)} during the trace: the GPU may have slowed.`)
+  // the frames a second the GPU time allows, at most one frame interval apart
+  const gpuFps = Math.min(60, 1000 / summary.frameMs)
+  if (summary.fps < 0.95 * gpuFps) {
+    notes.push(
+      `The page ran at ${summary.fps.toFixed(0)} fps, below the ${gpuFps.toFixed(0)} its GPU time allows: its CPU work held it back.`,
+    )
+  }
   if (CLOCK === 'pinned') {
     notes.push("The page's clock advanced exactly 1/60 s per frame: a simulation stepped the same in every frame.")
   }

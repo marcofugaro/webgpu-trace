@@ -1,7 +1,8 @@
 # webgpu-trace
 
 Measures a WebGPU page's frames on a Mac's GPU with Instruments: the GPU time per frame (vertex, fragment and
-compute), each pass's share of it, and what each effect costs, switching it off and on. It works with any WebGPU page,
+compute), the frames a second the page ran at, each pass's share of the GPU time, and what each effect costs,
+switching it off and on. It works with any WebGPU page,
 raw WebGPU or any library's, and with three.js's `WebGPURenderer` names the passes after their scenes and render
 targets.
 
