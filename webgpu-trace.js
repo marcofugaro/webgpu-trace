@@ -224,9 +224,7 @@ try {
   await animate(SETTLE_MS)
   if (page.frames === 0) throw new Error('the page requested no animation frames: nothing to time')
   note(
-    renderer
-      ? `Found three.js's WebGPURenderer, drawing at pixel ratio ${renderer.getPixelRatio()}: passes go by scene and target`
-      : 'Found no three.js WebGPURenderer: passes go by their WebGPU labels',
+    renderer ? "Found three.js's WebGPURenderer" : 'Found no three.js WebGPURenderer: passes go by their WebGPU labels',
   )
   if (CLICK) {
     task(`Clicking "${CLICK}"`)
@@ -247,11 +245,8 @@ try {
   if (twice) throw new Error(`two effects are named "${twice.name}"`)
   if (toggles.length > 0) note(`Effects: ${toggles.map((toggle) => chalk.magenta(toggle.name)).join(', ')}`)
   else if (TOGGLES) note('Effects: none')
-  else {
-    const hide = renderer ? ', or --hide its objects' : ''
-    note(`No effects: export \`effects\` from the page's module script, or --toggle its checkboxes by label${hide}`)
-  }
-  task(`Recording with Instruments${SUDO ? ', with xctrace and powermetrics as root, through sudo' : ''}`)
+  else note("No effects: export `effects` from the page's module script, or --toggle its checkboxes by label")
+  task(`Recording with Xcode's Instruments${SUDO ? ', with xctrace and powermetrics as root, through sudo' : ''}`)
 
   const { summary, missing, gpu } = await traceEffects(page, toggles, {
     output: OUT,
