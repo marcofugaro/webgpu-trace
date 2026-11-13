@@ -1,4 +1,4 @@
-# metal-trace
+# webgpu-trace
 
 Measures a WebGPU page's frames on a Mac's GPU with Instruments: the GPU time per frame (vertex, fragment and
 compute), each pass's share of it, and what each effect costs, switching it off and on. It works with any WebGPU page,
@@ -23,19 +23,19 @@ and with three.js's `WebGPURenderer` names the passes after their scenes and ren
 In your project:
 
 ```sh
-npm install --save-dev metal-trace
+npm install --save-dev webgpu-trace
 ```
 
-Or skip this: `npx` downloads metal-trace the first time it runs.
+Or skip this: `npx` downloads webgpu-trace the first time it runs.
 
 ## Usage
 
 Run it in the project's folder, with the page's path in the project:
 
 ```sh
-npx metal-trace index.html
-npx metal-trace examples/physics.html --click=Start
-npx metal-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
+npx webgpu-trace index.html
+npx webgpu-trace examples/physics.html --click=Start
+npx webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
 ```
 
 The page loads from the project's files, so no dev server is needed. It runs in Node without a browser, on Dawn
@@ -43,7 +43,7 @@ The page loads from the project's files, so no dev server is needed. It runs in 
 nothing is laid out, and 2D canvases draw nothing. Its `requestAnimationFrame` callbacks make the frames. The report
 prints in the terminal, and the recording is saved as a `.trace` file to open in Instruments.
 
-The page's code runs as Node code, without a browser's sandbox, so metal-trace opens only local pages: run it on code
+The page's code runs as Node code, without a browser's sandbox, so webgpu-trace opens only local pages: run it on code
 you trust.
 
 Passes drawn by three.js's `WebGPURenderer`, from any copy of three, bundled or not, are named after their scenes and
@@ -58,7 +58,7 @@ For steady numbers, close other GPU work first, and compare timings only from th
 
 ## Effects
 
-Besides the GPU time of each frame and render pass, metal-trace costs effects: it switches each off and on while it
+Besides the GPU time of each frame and render pass, webgpu-trace costs effects: it switches each off and on while it
 records, and reports how much the frame's time changes. It finds them in three ways.
 
 The page's module script can export them as `effects`, each a switch, to cost them on every run:

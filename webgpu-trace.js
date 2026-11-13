@@ -2,9 +2,9 @@
 /**
  * Times a WebGPU page's own frames with Instruments: the GPU's busy time per frame, per pass and per effect.
  *
- *   metal-trace index.html
- *   metal-trace examples/physics.html --click=Start --size=2880x1580
- *   metal-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
+ *   webgpu-trace index.html
+ *   webgpu-trace examples/physics.html --click=Start --size=2880x1580
+ *   webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
  *
  * The page is a file of the project in the current directory, which serves `/` as Vite does. It runs on node-webgpu
  * through node-page (lib/node-page): Dawn on the Metal GPU, without a browser, on a clock pinned to 1/60 s per frame,
@@ -36,7 +36,7 @@ const error = (text) => log(item(chalk.red('✖'), text, { style: chalk.red }))
 const FLAGS = ['size', 'pixel-ratio', 'settle', 'frames', 'timeout', 'click', 'toggle', 'rounds', 'clock']
 FLAGS.push('hide', 'max-rounds', 'tolerance', 'frames-in-flight', 'out', 'sudo', 'logs')
 const USAGE =
-  'metal-trace <page.html> [--size=WxH] [--pixel-ratio=n] [--settle=ms] [--frames=n] [--timeout=s] ' +
+  'webgpu-trace <page.html> [--size=WxH] [--pixel-ratio=n] [--settle=ms] [--frames=n] [--timeout=s] ' +
   '[--click=text] [--toggle=name,folder/name|none] [--hide=name] [--rounds=n] [--max-rounds=n] [--tolerance=ms] ' +
   '[--frames-in-flight=n] [--clock=real] [--out=page.trace] [--sudo=false] [--logs]'
 const flag = (name, fallback) => {
