@@ -1,0 +1,27 @@
+{
+  "name": "metal-trace",
+  "version": "0.1.0",
+  "description": "Times a WebGPU page's own frames with Instruments, three.js or not: GPU time per frame, per pass and per effect.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "metal-trace": "metal-trace.js"
+  },
+  "files": [
+    "metal-trace.js",
+    "lib/"
+  ],
+  "dependencies": {
+    "chalk": "^6.0.1",
+    "cli-spinners": "^3.4.0",
+    "happy-dom": "^21.0.4",
+    "sharp": "^0.35.4",
+    "webgpu": "^0.6.1"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "os": [
+    "darwin"
+  ]
+}

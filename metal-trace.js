@@ -1,0 +1,344 @@
+#!/usr/bin/env node
+/**
+ * Times a WebGPU page's own frames with Instruments: the GPU's busy time per frame, per pass and per effect.
+ *
+ *   metal-trace index.html
+ *   metal-trace examples/physics.html --click=Start --size=2880x1580
+ *   metal-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
+ *
+ * The page is a file of the project in the current directory, which serves `/` as Vite does. It runs on node-webgpu
+ * through node-page (lib/node-page): Dawn on the Metal GPU, without a browser, on a clock pinned to 1/60 s per frame,
+ * its requestAnimationFrame callbacks making the frames. A three.js WebGPURenderer, from any copy of three, names the
+ * passes after its scenes and render targets; other pages' passes go by their WebGPU labels. xctrace records this
+ * process while the page runs 45 frames as they are, then each effect off and on, --rounds times: those its module
+ * scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. Under sudo,
+ * where available, xctrace also reads the system log, and powermetrics samples the GPU's clock and power meanwhile.
+ * Low Power Mode, which lowers the clocks, gets a warning.
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { enableCompileCache } from 'node:module'
+import { homedir } from 'node:os'
+import { basename, join, relative, resolve } from 'node:path'
+import { exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
+import { labelPasses, passGroup } from './lib/passes.js'
+import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
+import { formatTrace } from './lib/format/report.js'
+import { chalk, heading, item, steps } from './lib/format/style.js'
+import { powerMode, startSudo, traceEffects, xctraceAvailable } from './lib/trace.js'
+
+// The page hides the global `process`, and its performance.now() runs on the page's clock.
+const nodeProcess = process
+const now = performance.now.bind(performance)
+const log = console.log
+const error = (text) => log(item(chalk.red('✖'), text, { style: chalk.red }))
+
+const FLAGS = ['size', 'pixel-ratio', 'settle', 'frames', 'timeout', 'click', 'toggle', 'rounds', 'clock']
+FLAGS.push('hide', 'max-rounds', 'tolerance', 'frames-in-flight', 'out', 'sudo', 'logs')
+const USAGE =
+  'metal-trace <page.html> [--size=WxH] [--pixel-ratio=n] [--settle=ms] [--frames=n] [--timeout=s] ' +
+  '[--click=text] [--toggle=name,folder/name|none] [--hide=name] [--rounds=n] [--max-rounds=n] [--tolerance=ms] ' +
+  '[--frames-in-flight=n] [--clock=real] [--out=page.trace] [--sudo=false] [--logs]'
+const flag = (name, fallback) => {
+  const hit = nodeProcess.argv.find((arg) => arg.startsWith(`--${name}=`))
+  return hit ? hit.slice(name.length + 3) : fallback
+}
+const fail = (text, usage = false) => {
+  error(text)
+  if (usage) log(item(chalk.bold('Usage:'), USAGE))
+  nodeProcess.exit(1)
+}
+
+// a mistyped flag stops the run rather than being ignored for minutes
+const args = nodeProcess.argv.slice(2)
+const unknown = args.filter((arg) => arg.startsWith('--') && !FLAGS.includes(arg.slice(2).split('=')[0]))
+const link = args.find((arg) => !arg.startsWith('--'))
+if (unknown.length > 0) fail(`Unknown flag ${unknown.join(', ')}`, true)
+if (!link) fail('Give the page to time', true)
+// progress, with spinners on a terminal, unless the page's console output shares it
+const { task, note, end } = steps({ animate: nodeProcess.stdout.isTTY && !args.includes('--logs') })
+
+const expand = (path) => path.replace(/^~(?=$|\/)/, homedir())
+const ROOT = nodeProcess.cwd()
+
+// The page's path in ROOT, with its query. Only local files: the page's code runs as Node code, unsandboxed.
+if (/^[a-z][a-z\d+.-]*:\/\//i.test(link)) fail(`${link}: give the page's file path in the project, like index.html`)
+const QUERY = link.includes('?') ? link.slice(link.indexOf('?')) : ''
+const PAGE_FILE = relative(ROOT, resolve(ROOT, expand(link.slice(0, link.length - QUERY.length))))
+const PAGE = PAGE_FILE + QUERY
+// Vite serves public/ at the root
+const isFile = (path) => statSync(join(ROOT, path), { throwIfNoEntry: false })?.isFile() ?? false
+if (PAGE_FILE.startsWith('..') || ![PAGE_FILE, join('public', PAGE_FILE)].some(isFile)) {
+  fail(`${link}: no such page in ${ROOT}: run it from the page's project`)
+}
+
+// By default the page renders like a tab of a maximized Chrome window: the main screen less its menu bar and Dock,
+// less 110 px of tabs, toolbar and bookmarks, at the screen's pixel ratio. macOS reports the screen through AppKit.
+const CHROME_UI_HEIGHT = 110
+function tabOnScreen() {
+  try {
+    const script =
+      'ObjC.import("AppKit"); const screen = $.NSScreen.mainScreen; const { size } = screen.visibleFrame; ' +
+      'JSON.stringify([size.width, size.height, screen.backingScaleFactor])'
+    const [width, height, pixelRatio] = JSON.parse(
+      execFileSync('osascript', ['-l', 'JavaScript', '-e', script], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    )
+    return { size: `${Math.floor(width)}x${Math.floor(height) - CHROME_UI_HEIGHT}`, pixelRatio }
+  } catch {
+    return { size: '1440x790', pixelRatio: 1 }
+  }
+}
+const tab = tabOnScreen()
+const [WIDTH, HEIGHT] = flag('size', tab.size).split('x').map(Number)
+const PIXEL_RATIO = Number(flag('pixel-ratio', tab.pixelRatio))
+const SETTLE_MS = Number(flag('settle', 3000))
+const MIN_FRAMES = Number(flag('frames', 30))
+const TIMEOUT_MS = Number(flag('timeout', 120)) * 1000
+const CLICK = flag('click', null)
+const names = (list) =>
+  list
+    ?.split(',')
+    .map((name) => name.trim())
+    .filter((name) => name && name !== 'none')
+// the exported effects and checkboxes to cost, by name; null costs every exported effect
+const TOGGLES = names(flag('toggle', null))
+// the three.js objects to hide, by name
+const HIDES = names(flag('hide', ''))
+// rounds of each effect: at least ROUNDS, then two more at a time until its cost's 95% interval is within ±TOLERANCE ms
+const ROUNDS = Number(flag('rounds', 3))
+const MAX_ROUNDS = Math.max(ROUNDS, Number(flag('max-rounds', 12)))
+const TOLERANCE = Number(flag('tolerance', 0.1))
+// 2: the CPU prepares the next frame while the GPU draws this one, as Chrome does; 1 waits for each frame's GPU work
+const FRAMES_IN_FLIGHT = Number(flag('frames-in-flight', 2))
+const CLOCK = flag('clock', 'pinned')
+const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
+const OUT = resolve(expand(flag('out', `/tmp/${basename(PAGE_FILE, '.html')}-${stamp}.trace`)))
+const valid =
+  [WIDTH, HEIGHT, PIXEL_RATIO, TIMEOUT_MS, ROUNDS, MAX_ROUNDS, TOLERANCE].every((value) => value > 0) &&
+  [SETTLE_MS, MIN_FRAMES].every((value) => value >= 0) &&
+  Number.isInteger(FRAMES_IN_FLIGHT) &&
+  FRAMES_IN_FLIGHT >= 1 &&
+  ['pinned', 'real'].includes(CLOCK)
+if (!valid) fail("A flag has a value it can't take", true)
+if (existsSync(OUT)) fail(`${OUT} already exists`)
+
+if (!xctraceAvailable()) {
+  fail(
+    "xctrace can't record here. Install Xcode, select it with `sudo xcode-select -s /Applications/Xcode.app` and " +
+      'accept its license with `sudo xcodebuild -license accept`.',
+  )
+}
+log()
+// asked for now, as a password prompt minutes into the run would stall it
+const SUDO = flag('sudo', 'true') !== 'false' && startSudo({ log: note })
+
+// Another GPU client shares the GPU, and Instruments leaves out the frames it shared. ioreg reports the load since
+// anyone last read it, so the first read can describe the previous run: read twice and keep the second.
+function readUtilization() {
+  try {
+    const text = execFileSync('ioreg', ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator'], { encoding: 'utf8' })
+    return Number(text.match(/"Device Utilization %"=(\d+)/)?.[1] ?? Number.NaN)
+  } catch {
+    return Number.NaN
+  }
+}
+readUtilization()
+await new Promise((resolve) => setTimeout(resolve, 150))
+const busy = readUtilization()
+// Low Power Mode lowers the GPU's and CPU's clocks
+const POWER = powerMode()
+
+// the page's console output stays out of the report, unless --logs; its errors and warnings are listed at the end
+if (!args.includes('--logs')) {
+  for (const method of ['log', 'info', 'debug', 'table', 'dir', 'group', 'groupCollapsed', 'groupEnd']) {
+    console[method] = () => {}
+  }
+}
+const issues = []
+const report = (kind, message) => {
+  const text = String(message ?? '').trim()
+  if (text && !issues.some((issue) => issue.text === text)) issues.push({ kind, text })
+}
+
+// node-page opens the project's pages, and with its module hooks loads their modules from it
+const nodePage = (file) => new URL(`./lib/node-page/${file}`, import.meta.url).href
+enableCompileCache(join((await import(nodePage('files.js'))).CACHE, 'compile'))
+const { openPage } = await import(nodePage('index.js'))
+
+// The page's first three.js WebGPURenderer, from whatever copy of three it loads, bundled or not: its constructor sets
+// `this.isWebGPURenderer = true`, which this setter catches once. It names the passes, and its scenes have the --hide
+// objects; post-processing's quads aren't scenes.
+let renderer = null
+const scenes = new Set()
+Object.defineProperty(Object.prototype, 'isWebGPURenderer', {
+  configurable: true,
+  set(value) {
+    delete Object.prototype.isWebGPURenderer
+    this.isWebGPURenderer = value
+    if (value !== true) return
+    renderer = this
+    const { render } = this
+    this.render = function (scene, ...rest) {
+      if (scene?.isObject3D && !scene.isQuadMesh) scenes.add(scene)
+      return render.call(this, scene, ...rest)
+    }
+  },
+})
+
+const page = await openPage(PAGE, {
+  width: WIDTH,
+  height: HEIGHT,
+  pixelRatio: PIXEL_RATIO,
+  clock: CLOCK,
+  framesInFlight: FRAMES_IN_FLIGHT,
+  report,
+  // labels reach Metal, and Dawn's timestamps aren't rounded to 65.5 µs
+  gpuFlags: [
+    'enable-dawn-features=use_user_defined_labels_in_backend,disable_symbol_renaming',
+    'disable-dawn-features=timestamp_quantization',
+  ],
+})
+
+// Lets the page animate for `ms`, and at least --frames frames.
+const animate = async (ms) => {
+  const frames = page.frames
+  await page.wait(ms)
+  const deadline = now() + TIMEOUT_MS
+  while (page.frames - frames < MIN_FRAMES && now() < deadline) await page.wait(16)
+}
+
+let trace = null
+const sizeOf = (dir) =>
+  readdirSync(dir, { recursive: true }).reduce((sum, file) => {
+    const stats = statSync(join(dir, file))
+    return stats.isFile() ? sum + stats.size : sum
+  }, 0)
+
+let failed = false
+try {
+  task(`Loading ${chalk.bold(PAGE)} in a ${WIDTH}×${HEIGHT} window at devicePixelRatio ${PIXEL_RATIO}`)
+  await page.load({ timeout: TIMEOUT_MS })
+  await animate(SETTLE_MS)
+  if (page.frames === 0) throw new Error('the page requested no animation frames: nothing to time')
+  note(
+    renderer
+      ? `Found three.js's WebGPURenderer, drawing at pixel ratio ${renderer.getPixelRatio()}: passes go by scene and target`
+      : 'Found no three.js WebGPURenderer: passes go by their WebGPU labels',
+  )
+  if (CLICK) {
+    task(`Clicking "${CLICK}"`)
+    // the innermost element with that text: a click on it bubbles to the button's listener
+    const target = [...document.querySelectorAll('body *')].findLast((element) => element.textContent.trim() === CLICK)
+    if (!target) throw new Error(`no element reads "${CLICK}" to click`)
+    target.click()
+    await animate(SETTLE_MS)
+  }
+  if (HIDES.length > 0 && !renderer)
+    throw new Error('--hide hides three.js objects, and the page has no WebGPURenderer')
+  const exported = exportedEffects(page.modules)
+  const toggles = [
+    ...(TOGGLES?.map((name) => exported.find((effect) => effect.name === name) ?? findCheckbox(name)) ?? exported),
+    ...HIDES.map((name) => findObjects(name, scenes)),
+  ]
+  const twice = toggles.find((toggle, i) => toggles.findIndex((other) => other.name === toggle.name) !== i)
+  if (twice) throw new Error(`two effects are named "${twice.name}"`)
+  if (toggles.length > 0) note(`Effects: ${toggles.map((toggle) => chalk.magenta(toggle.name)).join(', ')}`)
+  else if (TOGGLES) note('Effects: none')
+  else {
+    const hide = renderer ? ', or --hide its objects' : ''
+    note(`No effects: export \`effects\` from the page's module script, or --toggle its checkboxes by label${hide}`)
+  }
+  task(`Recording with Instruments${SUDO ? ', with xctrace and powermetrics as root, through sudo' : ''}`)
+
+  const { summary, missing, gpu } = await traceEffects(page, toggles, {
+    output: OUT,
+    pid: nodeProcess.pid,
+    sudo: SUDO,
+    label: () => labelPasses(page, renderer),
+    group: passGroup,
+    minRounds: ROUNDS,
+    maxRounds: MAX_ROUNDS,
+    tolerance: TOLERANCE,
+    timeout: TIMEOUT_MS,
+    log: task,
+  })
+  const notes = [gpuClockNote(gpu)]
+  const warnings = []
+  if (FRAMES_IN_FLIGHT > 1) {
+    notes.push(
+      `Frames overlapped as in Chrome: ${FRAMES_IN_FLIGHT} in flight, the CPU preparing the next while the GPU drew one.`,
+    )
+  }
+  const clock = clockWarning(summary)
+  if (clock) warnings.push(clock)
+  if (busy > 10) {
+    warnings.push(`Another GPU client kept the GPU ${busy}% busy at the start: frames it shared are left out.`)
+  }
+  if (POWER === 'low') {
+    warnings.push('Low Power Mode is on: the GPU and CPU run at lower clocks, so every time reads high.')
+  }
+  const [state] = summary.states
+  if (state)
+    notes.push(`The GPU spent ${(state.share * 100).toFixed(0)}% of the trace at its ${state.state} performance state.`)
+  if (summary.passFrames < summary.baselineFrames) {
+    notes.push(
+      `The passes come from ${summary.passFrames} of ${summary.baselineFrames} frames: in the rest, the page's passes didn't line up with the trace's encoders.`,
+    )
+  }
+  if (summary.contended > 0) {
+    const who = summary.contenders.slice(0, 2).map(([process]) => process.replace(/\s*\(\d+\)$/, ''))
+    const text = `${summary.contended} of ${summary.frames} frames are left out: ${who.join(' and ')} used the GPU during them.`
+    if (summary.contended > 0.2 * summary.frames) warnings.push(text)
+    else notes.push(text)
+  }
+  warnings.push(...missing)
+  const hot = summary.thermal.filter((thermal) => thermal && thermal !== 'Nominal')
+  if (hot.length > 0)
+    warnings.push(`The Mac's thermal state reached ${hot.at(-1)} during the trace: the GPU may have slowed.`)
+  if (CLOCK === 'pinned') {
+    notes.push("The page's clock advanced exactly 1/60 s per frame: a simulation stepped the same in every frame.")
+  }
+  const recordings = recordingsNote(summary)
+  if (recordings) notes.push(recordings)
+  const drawsAt = renderer ? ` · the renderer draws at ${renderer.getPixelRatio()}` : ''
+  const setup = `${WIDTH}×${HEIGHT} window · devicePixelRatio ${PIXEL_RATIO}${drawsAt}`
+  const title = heading(PAGE, setup, chalk.bold.cyan)
+  end()
+  log(formatTrace(summary, { title, notes, warnings }))
+  const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
+  trace = `${chalk.cyan(OUT)} ${chalk.dim(`${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}, to open in Instruments`)}`
+} catch (thrown) {
+  // the run's own errors are messages; others are bugs, with their stack
+  const [message, ...rest] = (thrown?.constructor === Error ? thrown.message : (thrown.stack ?? String(thrown))).split(
+    '\n',
+  )
+  end(chalk.red('✖'))
+  log()
+  error(message)
+  for (const line of rest) log(chalk.dim(`    ${line.trim()}`))
+  failed = true
+}
+
+// the page's errors and warnings
+if (issues.length > 0) {
+  const tint = {
+    exception: chalk.red,
+    crash: chalk.red,
+    console: chalk.red,
+    warning: chalk.yellow,
+    network: chalk.yellow,
+  }
+  log(`\n${heading('From the page', 'its errors and warnings, as a browser would log them')}`)
+  for (const { kind, text } of issues) {
+    const [first, ...rest] = text.split('\n')
+    log(item((tint[kind] ?? chalk.dim)(kind.padEnd(9)), first, { indent: 4 }))
+    for (const line of rest) log(chalk.dim(`${' '.repeat(14)}${line.trim()}`))
+  }
+}
+if (trace) log(`\n${item(chalk.bold('Trace'), trace)}`)
+log()
+page.close()
+nodeProcess.exit(failed ? 1 : 0)

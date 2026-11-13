@@ -1,0 +1,102 @@
+# metal-trace
+
+Measures a WebGPU page's frames on a Mac's GPU with Instruments: the GPU time per frame (vertex, fragment and
+compute), each pass's share of it, and what each effect costs, switching it off and on. It works with any WebGPU page,
+and with three.js's `WebGPURenderer` names the passes after their scenes and render targets.
+
+## Requirements
+
+- macOS with Xcode, for Instruments' `xctrace` (the Command Line Tools alone don't have it), selected and its license
+  accepted:
+
+  ```sh
+  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  sudo xcodebuild -license accept
+  ```
+
+- Node.js 22.15 or newer.
+- A project whose pages render with WebGPU, laid out as Vite serves it (pages and `public/` at its root), with its
+  `npm install` done. A built site works too, run in its build folder (`dist/`).
+
+## Install
+
+In your project:
+
+```sh
+npm install --save-dev metal-trace
+```
+
+Or skip this: `npx` downloads metal-trace the first time it runs.
+
+## Usage
+
+Run it in the project's folder, with the page's path in the project:
+
+```sh
+npx metal-trace index.html
+npx metal-trace examples/physics.html --click=Start
+npx metal-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
+```
+
+The page loads from the project's files, so no dev server is needed. It runs in Node without a browser, on Dawn
+(Chrome's WebGPU) on the Metal GPU, at a steady 60 frames a second, with happy-dom as its DOM: CSS isn't loaded,
+nothing is laid out, and 2D canvases draw nothing. Its `requestAnimationFrame` callbacks make the frames. The report
+prints in the terminal, and the recording is saved as a `.trace` file to open in Instruments.
+
+The page's code runs as Node code, without a browser's sandbox, so metal-trace opens only local pages: run it on code
+you trust.
+
+Passes drawn by three.js's `WebGPURenderer`, from any copy of three, bundled or not, are named after their scenes and
+render targets. Other pages' passes go by the labels they give `beginRenderPass` and `beginComputePass`, or else by
+their order in the frame: `render pass 1`, `compute pass 1`.
+
+xctrace reads the system log only as an admin, so the tool runs it under sudo, asking for your password once before
+recording, and also samples the GPU's clock with `powermetrics`. Without sudo, or with `--sudo=false`, it still
+records, without the clock.
+
+For steady numbers, close other GPU work first, and compare timings only from the same Mac.
+
+## Effects
+
+Besides the GPU time of each frame and render pass, metal-trace costs effects: it switches each off and on while it
+records, and reports how much the frame's time changes. It finds them in three ways.
+
+The page's module script can export them as `effects`, each a switch, to cost them on every run:
+
+```js
+export const effects = {
+  Bloom: (enabled) => {
+    bloomPass.enabled = enabled
+  },
+  Fog: { set: setFog, enabled: false }, // starts off
+}
+```
+
+Nothing reads it in a browser. Effects set up in another module are exported from the page's script all the same:
+`export { effects } from './post.js'`. A Vite build drops the page script's exports: in a build, use `--toggle`.
+
+`--toggle` clicks the page's checkboxes, from any GUI, by their label (`--toggle=Bloom`) or with the titles of the
+folders they're in (`--toggle=Bloom/Enabled`).
+
+On a three.js page, `--hide=Trees,Water` costs the visibility of the objects with those names.
+
+## Flags
+
+| Flag | Default | |
+| ---- | ------- | --- |
+| `--click=text` | | Clicks the element with that text first, to get past a start screen. |
+| `--toggle=name,folder/name` | the exported effects | The effects to cost instead: exported ones or checkboxes, by name. `none` costs none. |
+| `--hide=name,name` | | Also costs the visibility of the three.js objects with these names. |
+| `--size=WxH` | a maximized Chrome tab | The window in CSS pixels. By default, the main screen less its menu bar, Dock and 110 px of browser UI. |
+| `--pixel-ratio=n` | the screen's | The page's `devicePixelRatio`. |
+| `--settle=ms` | 3000 | Animation before the recording, and again after `--click`. |
+| `--frames=n` | 30 | At least this many frames per settle. |
+| `--timeout=s` | 120 | Longest wait for the page to load, or for a block of frames. |
+| `--rounds=n` | 3 | Least times each effect is switched off and on. |
+| `--max-rounds=n` | 12 | Most times, adding rounds until each effect's cost settles. |
+| `--tolerance=ms` | 0.1 | An effect settles once its cost's 95% interval is within ±tolerance. |
+| `--frames-in-flight=n` | 2 | Frames the GPU may still draw when the next starts: 2 as in Chrome, 1 waits for each. |
+| `--clock=real` | pinned | The page's clock. |
+| `--out=file` | `/tmp/<page>-<date>.trace` | The trace document, for Instruments. |
+| `--sudo=false` | on where available | Records without sudo. |
+| `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |
