@@ -42,7 +42,7 @@ npx webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
 The page loads from the project's files, so no dev server is needed. It runs in Node without a browser, on Dawn
 (Chrome's WebGPU) on the Metal GPU, at a steady 60 frames a second, with happy-dom as its DOM. Its
 `requestAnimationFrame` callbacks make the frames. The report prints in the terminal, and the recording is saved as a
-`.trace` file to open in Instruments.
+`.trace` file to open in Instruments, beside screenshots of the page's canvas as the recording started and ended.
 
 The page's scripts run as in a browser: classic scripts first, in the global scope, then module scripts, inline or
 not, with bare imports from the project's `node_modules` or from the page's import map, and `https:` imports
@@ -106,6 +106,6 @@ On a three.js page, `--hide=Trees,Water` costs the visibility of the objects wit
 | `--tolerance=ms` | 0.1 | An effect settles once its cost's 95% interval is within ±tolerance. |
 | `--frames-in-flight=n` | 2 | Frames the GPU may still draw when the next starts: 2 as in Chrome, 1 waits for each. |
 | `--clock=real` | pinned | The page's clock. |
-| `--out=file` | `/tmp/<page>-<date>.trace` | The trace document, for Instruments. |
+| `--out=file` | `/tmp/<page>-<date>.trace` | The trace document, for Instruments, and beside it `-start.png` and `-end.png`. |
 | `--sudo=false` | on where available | Records without sudo. |
 | `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |

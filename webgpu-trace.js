@@ -116,6 +116,8 @@ const FRAMES_IN_FLIGHT = Number(flag('frames-in-flight', 2))
 const CLOCK = flag('clock', 'pinned')
 const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
 const OUT = resolve(expand(flag('out', `/tmp/${basename(PAGE_FILE, '.html')}-${stamp}.trace`)))
+// the canvas as the recording starts and ends, beside the trace
+const SHOTS = { start: OUT.replace(/(\.trace)?$/, '-start.png'), end: OUT.replace(/(\.trace)?$/, '-end.png') }
 const valid =
   [WIDTH, HEIGHT, PIXEL_RATIO, TIMEOUT_MS, ROUNDS, MAX_ROUNDS, TOLERANCE].every((value) => value > 0) &&
   [SETTLE_MS, MIN_FRAMES].every((value) => value >= 0) &&
@@ -218,6 +220,15 @@ const sizeOf = (dir) =>
   }, 0)
 
 let failed = false
+// the screenshots, each `[file, when]` or why it failed
+const shots = []
+const screenshot = async (file, when) => {
+  try {
+    if (await page.screenshot(file)) shots.push([chalk.cyan(file), when])
+  } catch (thrown) {
+    shots.push([chalk.yellow(`failed: ${thrown.message}`), when])
+  }
+}
 try {
   task(`Loading ${chalk.bold(PAGE)} in a ${WIDTH}×${HEIGHT} window at devicePixelRatio ${PIXEL_RATIO}`)
   await page.load({ timeout: TIMEOUT_MS })
@@ -246,6 +257,7 @@ try {
   if (toggles.length > 0) note(`Effects: ${toggles.map((toggle) => chalk.magenta(toggle.name)).join(', ')}`)
   else if (TOGGLES) note('Effects: none')
   else note("No effects: export `effects` from the page's module script, or --toggle its checkboxes by label")
+  await screenshot(SHOTS.start, 'the canvas as the recording started')
   task(`Recording with Xcode's Instruments${SUDO ? ', with xctrace and powermetrics as root, through sudo' : ''}`)
 
   const { summary, missing, gpu } = await traceEffects(page, toggles, {
@@ -316,6 +328,7 @@ try {
   for (const line of rest) log(chalk.dim(`    ${line.trim()}`))
   failed = true
 }
+await screenshot(SHOTS.end, failed ? 'the canvas as the run failed' : 'the canvas as the recording ended')
 
 // the page's errors and warnings
 if (issues.length > 0) {
@@ -333,7 +346,9 @@ if (issues.length > 0) {
     for (const line of rest) log(chalk.dim(`${' '.repeat(14)}${line.trim()}`))
   }
 }
-if (trace) log(`\n${item(chalk.bold('Trace'), trace)}`)
+if (trace || shots.length > 0) log()
+if (trace) log(item(chalk.bold('Trace'), trace))
+for (const [file, when] of shots) log(item(chalk.bold('Screenshot'), `${file} ${chalk.dim(when)}`))
 log()
 page.close()
 nodeProcess.exit(failed ? 1 : 0)
