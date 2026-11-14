@@ -20,7 +20,6 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { enableCompileCache } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
 import { labelPasses, passGroup } from './lib/passes.js'
 import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
@@ -308,8 +307,7 @@ try {
   else if (TOGGLES) note('Effects: none')
   else note("No effects: export `effects` from the page's module script, or --toggle its checkboxes by label")
   try {
-    // as a file:// URL, which terminals link
-    if (await page.screenshot(SHOT)) shot = chalk.cyan(pathToFileURL(SHOT).href)
+    if (await page.screenshot(SHOT)) shot = chalk.cyan(SHOT)
   } catch (thrown) {
     shot = chalk.yellow(`failed: ${thrown.message}`)
   }
