@@ -34,25 +34,81 @@ const now = performance.now.bind(performance)
 const log = console.log
 const error = (text) => log(item(chalk.red('✖'), text, { style: chalk.red }))
 
-const FLAGS = ['size', 'pixel-ratio', 'settle', 'frames', 'timeout', 'click', 'toggle', 'rounds', 'clock']
-FLAGS.push('hide', 'max-rounds', 'tolerance', 'frames-in-flight', 'out', 'sudo', 'logs')
-const USAGE =
-  'webgpu-trace <page.html> [--size=WxH] [--pixel-ratio=n] [--settle=ms] [--frames=n] [--timeout=s] ' +
-  '[--click=text] [--toggle=name,folder/name|none] [--hide=name] [--rounds=n] [--max-rounds=n] [--tolerance=ms] ' +
-  '[--frames-in-flight=n] [--clock=real] [--out=page.trace] [--sudo=false] [--logs]'
+// each flag, with its value, its default and what it does
+const FLAGS = [
+  ['click=text', '', 'Clicks the element with that text first, to get past a start screen.'],
+  [
+    'toggle=name,folder/name',
+    'the exported effects',
+    'The effects to cost instead: exported ones or checkboxes, by name, or none.',
+  ],
+  ['hide=name,name', '', 'Also costs the visibility of the three.js objects with these names.'],
+  [
+    'size=WxH',
+    'a maximized Chrome tab, the main screen less its menu bar, Dock and 110 px of browser UI',
+    'The window in CSS pixels.',
+  ],
+  ['pixel-ratio=n', "the screen's", "The page's devicePixelRatio."],
+  ['settle=ms', '3000', 'Animation before the recording, and again after --click.'],
+  ['frames=n', '30', 'At least this many frames per settle.'],
+  ['timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],
+  ['rounds=n', '3', 'Least times each effect is switched off and on.'],
+  ['max-rounds=n', '12', "Most times, adding rounds until each effect's cost settles."],
+  ['tolerance=ms', '0.1', "An effect settles once its cost's 95% interval is within ±tolerance."],
+  [
+    'frames-in-flight=n',
+    '2',
+    'Frames the GPU may still draw when the next starts: 2 as in Chrome, 1 waits for each.',
+  ],
+  ['clock=real', 'pinned', "The page's clock."],
+  [
+    'out=file',
+    '/tmp/<page>-<date>.trace',
+    'The trace document, for Instruments, and beside it the screenshot, as a .png.',
+  ],
+  ['sudo=false', 'on where available', 'Records without sudo.'],
+  ['logs', 'off', "Shows the page's console output. Its errors and warnings are listed at the end either way."],
+  ['help', '', 'Shows this help, as a run without arguments does.'],
+]
+const USAGE = `webgpu-trace <page.html> [flags], in the page's project`
 const flag = (name, fallback) => {
   const hit = nodeProcess.argv.find((arg) => arg.startsWith(`--${name}=`))
   return hit ? hit.slice(name.length + 3) : fallback
 }
 const fail = (text, usage = false) => {
   error(text)
-  if (usage) log(item(chalk.bold('Usage:'), USAGE))
+  if (usage) log(item(chalk.bold('Usage'), `${USAGE} ${chalk.dim('· --help lists the flags')}`))
   nodeProcess.exit(1)
+}
+
+function help() {
+  const dim = (text) => text.split(' ').map((word) => chalk.dim(word)).join(' ')
+  const width = Math.max(...FLAGS.map(([name]) => `--${name}`.length)) + 2
+  log()
+  log(heading('webgpu-trace', "a WebGPU page's GPU time per frame, per pass and per effect, from Instruments"))
+  log()
+  log(item(chalk.bold('Usage    '), USAGE))
+  log()
+  log(item(chalk.bold('Examples '), 'webgpu-trace index.html'))
+  log(`${' '.repeat(12)}webgpu-trace examples/physics.html --click=Start`)
+  log(`${' '.repeat(12)}webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees`)
+  log()
+  log(chalk.bold('  Flags'))
+  for (const [name, fallback, text] of FLAGS) {
+    const what = fallback ? `${text} ${dim(`Default: ${fallback}.`)}` : text
+    log(item(chalk.cyan(`--${name}`.padEnd(width)), what, { indent: 4 }))
+  }
+  log()
 }
 
 // a mistyped flag stops the run rather than being ignored for minutes
 const args = nodeProcess.argv.slice(2)
-const unknown = args.filter((arg) => arg.startsWith('--') && !FLAGS.includes(arg.slice(2).split('=')[0]))
+if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+  help()
+  nodeProcess.exit(0)
+}
+const known = FLAGS.map(([name]) => name.split('=')[0])
+const unknown = args.filter((arg) => arg.startsWith('--') && !known.includes(arg.slice(2).split('=')[0]))
 const link = args.find((arg) => !arg.startsWith('--'))
 if (unknown.length > 0) fail(`Unknown flag ${unknown.join(', ')}`, true)
 if (!link) fail('Give the page to time', true)

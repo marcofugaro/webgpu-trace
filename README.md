@@ -110,3 +110,4 @@ On a three.js page, `--hide=Trees,Water` costs the visibility of the objects wit
 | `--out=file` | `/tmp/<page>-<date>.trace` | The trace document, for Instruments, and beside it the screenshot, as a `.png`. |
 | `--sudo=false` | on where available | Records without sudo. |
 | `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |
+| `--help` | | Shows the flags, as a run without arguments does. |
