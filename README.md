@@ -66,6 +66,15 @@ records, without the clock.
 
 For steady numbers, close other GPU work first, and compare timings only from the same Mac.
 
+## The report
+
+The GPU time section's heading gives the frames a second the page ran at. Its Frame bar is how long the GPU was busy
+with a frame, the median one, against the 16.67 ms of a 60 fps frame, and split by pass. The Vertex, Fragment and
+Compute bars below it divide that time between the GPU's channels: geometry, pixels and compute shaders. Channels, and
+passes, run at once: the time they overlap is split between them, so it counts once. The channels and the passes then
+add up to the frame, and a pass's pieces across the channels add up to its own time. Instruments shows each pass's
+full time instead, more where it overlaps others.
+
 ## Effects
 
 Besides the GPU time of each frame and render pass, webgpu-trace costs effects: it switches each off and on while it
