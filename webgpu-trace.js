@@ -11,9 +11,9 @@
  * its requestAnimationFrame callbacks making the frames. A three.js WebGPURenderer, from any copy of three, names the
  * passes after its scenes and render targets; other pages' passes go by their WebGPU labels. xctrace records this
  * process while the page runs 45 frames as they are, then each effect off and on, --rounds times: those its module
- * scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. Under sudo,
- * where available, xctrace also reads the system log, and powermetrics samples the GPU's clock and power meanwhile.
- * Low Power Mode, which lowers the clocks, gets a warning.
+ * scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. The page's fps comes
+ * from its frames just before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's
+ * clock meanwhile, through sudo. Low Power Mode, which lowers the clocks, gets a warning.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, statfsSync, statSync } from 'node:fs'
@@ -69,7 +69,11 @@ const FLAGS = [
     '/tmp/<page>-<date>.trace',
     'The trace document, for Instruments, and beside it the screenshot, as a .png.',
   ],
-  ['sudo=false', 'on where available', 'Records without sudo.'],
+  [
+    'gpu-clock',
+    'off',
+    "Measures the GPU's clock with powermetrics, through sudo, which asks for your password once: the report then warns when the clock held the fps back.",
+  ],
   ['logs', 'off', "Shows the page's console output. Its errors and warnings are listed at the end either way."],
   ['help', '', 'Shows this help, as a run without arguments does.'],
 ]
@@ -213,7 +217,8 @@ if (!xctraceAvailable()) {
 }
 log()
 // asked for now, as a password prompt minutes into the run would stall it
-const SUDO = flag('sudo', 'true') !== 'false' && startSudo({ log: note })
+const GPU_CLOCK = args.includes('--gpu-clock')
+const SUDO = GPU_CLOCK && startSudo({ log: note })
 
 // Another GPU client shares the GPU, and Instruments leaves out the frames it shared. ioreg reports the load since
 // anyone last read it, so the first read can describe the previous run: read twice and keep the second.
@@ -286,12 +291,18 @@ const page = await openPage(PAGE, {
   ],
 })
 
-// Lets the page animate for `ms`, and at least --frames frames.
+// Lets the page animate for `ms`, and at least --frames frames. Returns its frames a second over the second half, as
+// a browser counts them, or NaN with too few frames.
 const animate = async (ms) => {
   const frames = page.frames
+  const starts = []
+  page.onFrame = () => starts.push(now())
   await page.wait(ms)
   const deadline = now() + TIMEOUT_MS
   while (page.frames - frames < MIN_FRAMES && now() < deadline) await page.wait(16)
+  page.onFrame = null
+  const late = starts.filter((start) => start >= (starts[0] + starts.at(-1)) / 2)
+  return late.length > 1 ? (1000 * (late.length - 1)) / (late.at(-1) - late[0]) : Number.NaN
 }
 
 let trace = null
@@ -324,20 +335,18 @@ let failed = false
 // the screenshot, or why it failed
 let shot = null
 try {
-  task(`Loading ${chalk.bold(PAGE)} in a ${WIDTH}×${HEIGHT} window at devicePixelRatio ${PIXEL_RATIO}`)
+  task(`Loading ${chalk.bold(PAGE)} at ${WIDTH}×${HEIGHT}, devicePixelRatio ${PIXEL_RATIO}`)
   await page.load({ timeout: TIMEOUT_MS })
-  await animate(SETTLE_MS)
+  let fps = await animate(SETTLE_MS)
   if (page.frames === 0) throw new Error('the page requested no animation frames: nothing to time')
-  note(
-    renderer ? "Found three.js's WebGPURenderer" : 'Found no three.js WebGPURenderer: passes go by their WebGPU labels',
-  )
+  if (!renderer) note('No three.js WebGPURenderer: passes go by their WebGPU labels')
   if (CLICK) {
     task(`Clicking "${CLICK}"`)
     // the innermost element with that text: a click on it bubbles to the button's listener
     const target = [...document.querySelectorAll('body *')].findLast((element) => element.textContent.trim() === CLICK)
     if (!target) throw new Error(`no element reads "${CLICK}" to click`)
     target.click()
-    await animate(SETTLE_MS)
+    fps = await animate(SETTLE_MS)
   }
   if (HIDES.length > 0 && !renderer)
     throw new Error('--hide hides three.js objects, and the page has no WebGPURenderer')
@@ -356,13 +365,13 @@ try {
   } catch (thrown) {
     shot = chalk.yellow(`failed: ${thrown.message}`)
   }
-  task(`Recording with Xcode's Instruments${SUDO ? ', with xctrace and powermetrics as root, through sudo' : ''}`)
+  task('Recording with Instruments', { still: true })
 
   recording = true
   const { summary, missing, gpu } = await traceEffects(page, toggles, {
     output: OUT,
     pid: nodeProcess.pid,
-    sudo: SUDO,
+    clock: SUDO,
     label: () => labelPasses(page, renderer),
     group: passGroup,
     minRounds: ROUNDS,
@@ -375,11 +384,15 @@ try {
       return lowest.free < LOW_SPACE
     },
   })
-  const notes = [gpuClockNote(gpu)]
+  const notes = []
   const warnings = []
-  if (FRAMES_IN_FLIGHT > 1) {
-    notes.push(
-      `Frames overlapped as in Chrome: ${FRAMES_IN_FLIGHT} in flight, the CPU preparing the next while the GPU drew one.`,
+  if (GPU_CLOCK) notes.push(gpuClockNote(gpu))
+  // a GPU that sets the pace below its top clock, held back by heat or power, draws fewer frames a second than it can
+  const { baselineMhz, baselineBusy } = summary
+  const clockBound = baselineBusy > 0.9 && fps < 57 && baselineMhz < 0.9 * gpu?.maxFrequency
+  if (clockBound) {
+    warnings.push(
+      `The GPU set the pace at ${baselineMhz.toFixed(0)} of its ${gpu.maxFrequency.toFixed(0)} MHz, held back by heat or power: let the Mac cool and run again.`,
     )
   }
   const clock = clockWarning(summary)
@@ -390,12 +403,9 @@ try {
   if (POWER === 'low') {
     warnings.push('Low Power Mode is on: the GPU and CPU run at lower clocks, so every time reads high.')
   }
-  const [state] = summary.states
-  if (state)
-    notes.push(`The GPU spent ${(state.share * 100).toFixed(0)}% of the trace at its ${state.state} performance state.`)
   if (summary.passFrames < summary.baselineFrames) {
     notes.push(
-      `The passes come from ${summary.passFrames} of ${summary.baselineFrames} frames: in the rest, the page's passes didn't line up with the trace's encoders.`,
+      `The passes come from ${summary.passFrames} of ${summary.baselineFrames} frames: the rest didn't line up with the trace.`,
     )
   }
   if (summary.contended > 0) {
@@ -406,9 +416,7 @@ try {
   }
   warnings.push(...missing)
   if (thrown) {
-    warnings.push(
-      "The page threw during the recording, as listed below: a frame cut short can leave it drawing something else from then on, so the times after it may not be the page's.",
-    )
+    warnings.push("The page threw during the recording, as listed below: the times after it may not be the page's.")
   }
   const hot = summary.thermal.filter((thermal) => thermal && thermal !== 'Nominal')
   if (hot.length > 0)
@@ -416,20 +424,16 @@ try {
   // the frames a second the GPU time allows, at most one frame interval apart
   const gpuFps = Math.min(60, 1000 / summary.frameMs)
   if (summary.fps < 0.95 * gpuFps) {
-    notes.push(
-      `The page ran at ${summary.fps.toFixed(0)} fps, below the ${gpuFps.toFixed(0)} its GPU time allows: its CPU work held it back.`,
-    )
-  }
-  if (CLOCK === 'pinned') {
-    notes.push("The page's clock advanced exactly 1/60 s per frame: a simulation stepped the same in every frame.")
+    notes.push(`The CPU held the page back: its GPU time allows ${gpuFps.toFixed(0)} fps.`)
   }
   const recordings = recordingsNote(summary)
   if (recordings) notes.push(recordings)
-  const drawsAt = renderer ? ` · the renderer draws at ${renderer.getPixelRatio()}` : ''
-  const setup = `${WIDTH}×${HEIGHT} window · devicePixelRatio ${PIXEL_RATIO}${drawsAt}`
+  const ratio = renderer?.getPixelRatio()
+  const drawsAt = renderer && ratio !== PIXEL_RATIO ? ` · renderer at ${ratio}` : ''
+  const setup = `${WIDTH}×${HEIGHT}, devicePixelRatio ${PIXEL_RATIO}${drawsAt}`
   const title = heading(PAGE, setup, chalk.bold.cyan)
   end()
-  log(formatTrace(summary, { title, notes, warnings }))
+  log(formatTrace(summary, { title, fps, clockBound, notes, warnings }))
   const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
   trace = `${chalk.cyan(OUT)} ${chalk.dim(`${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}, to open in Instruments`)}`
 } catch (thrown) {

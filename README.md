@@ -60,25 +60,31 @@ Passes drawn by three.js's `WebGPURenderer`, from any copy of three, bundled or 
 render targets. Other pages' passes go by the labels they give `beginRenderPass` and `beginComputePass`, or else by
 their order in the frame: `render pass 1`, `compute pass 1`.
 
-xctrace reads the system log only as an admin, so the tool runs it under sudo, asking for your password once before
-recording, and also samples the GPU's clock with `powermetrics`. Without sudo, or with `--sudo=false`, it still
-records, without the clock.
-
-For steady numbers, close other GPU work first, and compare timings only from the same Mac.
+For steady numbers, close other GPU work first, and compare timings only from the same Mac. A Mac that's warm, or
+fanless under a long load, lowers its GPU's clock, and the page draws fewer frames a second. To see it, run with
+`--gpu-clock`: `powermetrics` then samples the GPU's clock as root, through sudo, which asks for your password once.
+The report shows the clock, warns when the GPU set the pace below its top clock, and flags the effects whose frames off
+and on ran at different clocks.
 
 ## The report
 
-The GPU time section's heading gives the frames a second the page ran at. Its Frame bar is how long the GPU was busy
-with a frame, the median one, against the 16.67 ms of a 60 fps frame, and split by pass. The Vertex, Fragment and
-Compute bars below it divide that time between the GPU's channels: geometry, pixels and compute shaders. Channels, and
-passes, run at once: the time they overlap is split between them, so it counts once. The channels and the passes then
-add up to the frame, and a pass's pieces across the channels add up to its own time. Instruments shows each pass's
-full time instead, more where it overlaps others.
+The GPU time section's heading gives the frames a second the page ran at, counted just before the recording, which
+costs CPU time: a page short of CPU runs slower while it records. Its Frame bar is how long the GPU was busy with a
+frame, the median one, split by pass. Each section's bars share a scale that fits the longest, with │ at the 16.67 ms
+of a 60 fps frame. The Vertex, Fragment and Compute bars below it divide that time between the GPU's channels:
+geometry, pixels and compute shaders.
+
+Channels, passes and consecutive frames run at once: the time they overlap is split between them, so it counts once.
+The channels and the passes then add up to the frame, a pass's pieces across the channels add up to its own time, and
+the frames add up to the time the GPU was busy: when the GPU sets the pace, a frame takes as long as the time between
+frames. Instruments shows each pass's full time instead, more where it overlaps others.
 
 ## Effects
 
 Besides the GPU time of each frame and render pass, webgpu-trace costs effects: it switches each off and on while it
-records, and reports how much the frame's time changes. It finds them in three ways.
+records, and reports how much the frame's time changes, ± its 95% interval where that's wider than `--tolerance`. An
+effect that makes the frame faster, as one that lowers the resolution can, shows what it saves; one that seems to only
+by less than its interval shows 0, as that's noise. It finds the effects in three ways.
 
 The page's module script can export them as `effects`, each a switch, to cost them on every run:
 
@@ -117,6 +123,6 @@ On a three.js page, `--hide=Trees,Water` costs the visibility of the objects wit
 | `--frames-in-flight=n` | 2 | Frames the GPU may still draw when the next starts: 2 as in Chrome, 1 waits for each. |
 | `--clock=real` | pinned | The page's clock. |
 | `--out=file` | `/tmp/<page>-<date>.trace` | The trace document, for Instruments, and beside it the screenshot, as a `.png`. |
-| `--sudo=false` | on where available | Records without sudo. |
+| `--gpu-clock` | off | Measures the GPU's clock with `powermetrics`, through sudo. |
 | `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |
 | `--help` | | Shows the flags, as a run without arguments does. |
