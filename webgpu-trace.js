@@ -16,10 +16,10 @@
  * Low Power Mode, which lowers the clocks, gets a warning.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statfsSync, statSync } from 'node:fs'
 import { enableCompileCache } from 'node:module'
-import { homedir } from 'node:os'
-import { basename, join, relative, resolve } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
 import { labelPasses, passGroup } from './lib/passes.js'
 import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
@@ -51,8 +51,12 @@ const FLAGS = [
   ['settle=ms', '3000', 'Animation before the recording, and again after --click.'],
   ['frames=n', '30', 'At least this many frames per settle.'],
   ['timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],
-  ['rounds=n', '3', 'Least times each effect is switched off and on.'],
-  ['max-rounds=n', '12', "Most times, adding rounds until each effect's cost settles."],
+  ['rounds=n', '3', 'Times each effect is switched off and on, in one recording.'],
+  [
+    'max-rounds=n',
+    'the --rounds',
+    "Most times: more recordings add two rounds of each effect whose cost hasn't settled, up to this.",
+  ],
   ['tolerance=ms', '0.1', "An effect settles once its cost's 95% interval is within ±tolerance."],
   [
     'frames-in-flight=n',
@@ -163,9 +167,10 @@ const names = (list) =>
 const TOGGLES = names(flag('toggle', null))
 // the three.js objects to hide, by name
 const HIDES = names(flag('hide', ''))
-// rounds of each effect: at least ROUNDS, then two more at a time until its cost's 95% interval is within ±TOLERANCE ms
+// rounds of each effect: ROUNDS in one recording, then up to MAX_ROUNDS, two more at a time in further recordings,
+// until its cost's 95% interval is within ±TOLERANCE ms
 const ROUNDS = Number(flag('rounds', 3))
-const MAX_ROUNDS = Math.max(ROUNDS, Number(flag('max-rounds', 12)))
+const MAX_ROUNDS = Math.max(ROUNDS, Number(flag('max-rounds', ROUNDS)))
 const TOLERANCE = Number(flag('tolerance', 0.1))
 // 2: the CPU prepares the next frame while the GPU draws this one, as Chrome does; 1 waits for each frame's GPU work
 const FRAMES_IN_FLIGHT = Number(flag('frames-in-flight', 2))
@@ -182,6 +187,23 @@ const valid =
   ['pinned', 'real'].includes(CLOCK)
 if (!valid) fail("A flag has a value it can't take", true)
 if (existsSync(OUT)) fail(`${OUT} already exists`)
+
+// xctrace saves the trace beside --out and reads it back in the temp folder, and when the disk fills its errors don't
+// say so: the least space free on either disk during the run, sampled, names the cause of a failure.
+const LOW_SPACE = 2 ** 30
+const lowest = { free: Infinity, dir: '' }
+const sampleSpace = () => {
+  for (const dir of [dirname(OUT), tmpdir()]) {
+    try {
+      const { bavail, bsize } = statfsSync(dir)
+      if (bavail * bsize < lowest.free) Object.assign(lowest, { free: bavail * bsize, dir })
+    } catch {}
+  }
+}
+sampleSpace()
+setInterval(sampleSpace, 500).unref()
+const bytes = (count) =>
+  count < 2 ** 30 ? `${(count / 2 ** 20).toFixed(0)} MB` : `${(count / 2 ** 30).toFixed(1)} GB`
 
 if (!xctraceAvailable()) {
   fail(
@@ -216,7 +238,11 @@ if (!args.includes('--logs')) {
   }
 }
 const issues = []
+// whether the page threw once the recording began: a frame cut short can leave it drawing something else from then on
+let recording = false
+let thrown = false
 const report = (kind, message) => {
+  if (recording && (kind === 'exception' || kind === 'crash')) thrown = true
   const text = String(message ?? '').trim()
   if (text && !issues.some((issue) => issue.text === text)) issues.push({ kind, text })
 }
@@ -275,6 +301,25 @@ const sizeOf = (dir) =>
     return stats.isFile() ? sum + stats.size : sum
   }, 0)
 
+// The disk's lowest free space in the run, and what the traces beside --out take, this run's among them.
+function lowSpaceNote() {
+  const folder = dirname(OUT)
+  let traces = 0
+  try {
+    for (const name of readdirSync(folder)) {
+      if (!name.endsWith('.trace')) continue
+      try {
+        traces += sizeOf(join(folder, name))
+      } catch {}
+    }
+  } catch {}
+  const old = traces > 0 ? ` The traces in ${folder} take ${bytes(traces)}.` : ''
+  return (
+    `The disk ran low: only ${bytes(lowest.free)} was free on the disk with ${lowest.dir} at one point, and ` +
+    `xctrace's errors don't say when it runs out of room to save or read a trace.${old}`
+  )
+}
+
 let failed = false
 // the screenshot, or why it failed
 let shot = null
@@ -313,6 +358,7 @@ try {
   }
   task(`Recording with Xcode's Instruments${SUDO ? ', with xctrace and powermetrics as root, through sudo' : ''}`)
 
+  recording = true
   const { summary, missing, gpu } = await traceEffects(page, toggles, {
     output: OUT,
     pid: nodeProcess.pid,
@@ -324,6 +370,10 @@ try {
     tolerance: TOLERANCE,
     timeout: TIMEOUT_MS,
     log: task,
+    lowSpace: () => {
+      sampleSpace()
+      return lowest.free < LOW_SPACE
+    },
   })
   const notes = [gpuClockNote(gpu)]
   const warnings = []
@@ -355,6 +405,11 @@ try {
     else notes.push(text)
   }
   warnings.push(...missing)
+  if (thrown) {
+    warnings.push(
+      "The page threw during the recording, as listed below: a frame cut short can leave it drawing something else from then on, so the times after it may not be the page's.",
+    )
+  }
   const hot = summary.thermal.filter((thermal) => thermal && thermal !== 'Nominal')
   if (hot.length > 0)
     warnings.push(`The Mac's thermal state reached ${hot.at(-1)} during the trace: the GPU may have slowed.`)
@@ -386,6 +441,8 @@ try {
   log()
   error(message)
   for (const line of rest) log(chalk.dim(`    ${line.trim()}`))
+  sampleSpace()
+  if (recording && lowest.free < LOW_SPACE) log(item(chalk.yellow('▲'), lowSpaceNote(), { style: chalk.yellow }))
   failed = true
 }
 // the page's errors and warnings
