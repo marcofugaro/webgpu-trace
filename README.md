@@ -70,9 +70,9 @@ and on ran at different clocks.
 
 The GPU time section's heading gives the frames a second the page ran at, counted just before the recording, which
 costs CPU time: a page short of CPU runs slower while it records. Its Frame bar is how long the GPU was busy with a
-frame, the median one, split by pass. Each section's bars share a scale that fits the longest, with │ at the 16.67 ms
-of a 60 fps frame. The Vertex, Fragment and Compute bars below it divide that time between the GPU's channels:
-geometry, pixels and compute shaders.
+frame, the median one, split by pass. Each section's bars share a scale with │ at the 16.67 ms of a 60 fps frame: it
+runs 30% to 50% past it, more the wider the bars, and further to fit the longest. The Vertex, Fragment and Compute
+bars below it divide that time between the GPU's channels: geometry, pixels and compute shaders.
 
 Channels, passes and consecutive frames run at once: the time they overlap is split between them, so it counts once.
 The channels and the passes then add up to the frame, a pass's pieces across the channels add up to its own time, and
@@ -82,9 +82,10 @@ frames. Instruments shows each pass's full time instead, more where it overlaps 
 ## Effects
 
 Besides the GPU time of each frame and render pass, webgpu-trace costs effects: it switches each off and on while it
-records, and reports how much the frame's time changes, ± its 95% interval where that's wider than `--tolerance`. An
-effect that makes the frame faster, as one that lowers the resolution can, shows what it saves; one that seems to only
-by less than its interval shows 0, as that's noise. It finds the effects in three ways.
+records, and reports how much the frame's time changes either way, ± its 95% margin of error where that's wider than
+`--tolerance`. An effect that makes the frame faster, as one that lowers the resolution can, shows what it saves, as a
+time like any other; one that seems to only by less than its margin shows 0, as that's noise. It finds the effects in
+three ways.
 
 The page's module script can export them as `effects`, each a switch, to cost them on every run:
 
