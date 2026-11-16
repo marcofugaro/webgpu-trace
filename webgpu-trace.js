@@ -428,9 +428,9 @@ try {
   }
   const recordings = recordingsNote(summary)
   if (recordings) notes.push(recordings)
-  const ratio = renderer?.getPixelRatio()
-  const drawsAt = renderer && ratio !== PIXEL_RATIO ? ` · renderer at ${ratio}` : ''
-  const setup = `${WIDTH}×${HEIGHT}, devicePixelRatio ${PIXEL_RATIO}${drawsAt}`
+  // the renderer's pixel ratio, or the page's without one
+  const ratio = renderer ? `renderer pixelRatio ${renderer.getPixelRatio()}` : `devicePixelRatio ${PIXEL_RATIO}`
+  const setup = `${WIDTH}×${HEIGHT}, ${ratio}`
   const title = heading(PAGE, setup, chalk.bold.cyan)
   end()
   log(formatTrace(summary, { title, fps, clockBound, notes, warnings }))
