@@ -1,0 +1,777 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" fill="none">
+  <!-- Type: JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors, SIL Open Font License 1.1 (subset). -->
+  <foreignObject x="0" y="0" width="900" height="300">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="panel">
+      <style>
+        @font-face {
+          font-family: 'JetBrains Mono';
+          src: url(data:font/woff;base64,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) format('woff');
+        }
+
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+        }
+
+        .panel {
+          position: relative;
+          width: 900px;
+          height: 300px;
+          overflow: hidden;
+          border-radius: 14px;
+          background: radial-gradient(ellipse 75% 90% at 50% 45%, #07121a 0%, #04080c 60%, #020405 100%);
+          font-family: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+          font-variant-ligatures: none;
+        }
+
+        .fill {
+          position: absolute;
+          inset: 0;
+        }
+
+        /* ASCII plasma: 24 frames stacked in one column, stepped through like a flipbook */
+        .plasma {
+          background: radial-gradient(ellipse 75% 90% at 50% 45%, #07121a 0%, #04080c 60%, #020405 100%);
+          -webkit-mask-image: radial-gradient(ellipse 470px 135px at 50% 46%, rgba(0, 0, 0, 0.1) 45%, #000 100%);
+          mask-image: radial-gradient(ellipse 470px 135px at 50% 46%, rgba(0, 0, 0, 0.1) 45%, #000 100%);
+        }
+        .plasma pre {
+          font: 11px/13px 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+          color: #d7e3ea;
+          white-space: pre;
+          animation: flip 3s steps(24) infinite;
+        }
+        .tint {
+          background: linear-gradient(90deg, #2dd4bf, #22d3ee 30%, #818cf8 60%, #e879f9 80%, #2dd4bf) 0 0 / 200% 100%;
+          mix-blend-mode: multiply;
+          animation: cycle 12s linear infinite;
+        }
+
+        /* CRT */
+        .scan {
+          background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0 1px, transparent 1px 3px);
+        }
+        .roll {
+          top: -80px;
+          bottom: auto;
+          height: 80px;
+          background: linear-gradient(to bottom, transparent, rgba(94, 234, 212, 0.06) 70%, rgba(165, 243, 252, 0.12));
+          animation: roll 6s linear infinite;
+        }
+        .vignette {
+          background: radial-gradient(ellipse 80% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.6) 100%);
+        }
+
+        /* Corner brackets drawn with box characters */
+        .corner {
+          position: absolute;
+          font: 14px/1 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+          color: rgba(94, 234, 212, 0.55);
+          white-space: pre;
+        }
+        .tl { top: 12px; left: 14px; }
+        .tr { top: 12px; right: 14px; }
+        .bl { bottom: 12px; left: 14px; }
+        .br { bottom: 12px; right: 14px; }
+
+        /* Title in figlet's ANSI Shadow, printed a row at a time */
+        .title {
+          position: absolute;
+          left: 0;
+          right: 0;
+          top: 70px;
+          display: flex;
+          justify-content: center;
+        }
+        .title-box {
+          position: relative;
+          animation: print 0.66s steps(6) 0.3s both;
+        }
+        .title pre {
+          font: 14px/18px 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+          white-space: pre;
+        }
+        .ink {
+          background: linear-gradient(90deg, #ccfbf1, #5eead4 20%, #67e8f9 40%, #a5b4fc 60%, #f0abfc 80%, #ccfbf1) 0 0 / 200% 100%;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          -webkit-text-fill-color: transparent;
+          filter: drop-shadow(0 0 10px rgba(45, 212, 191, 0.45));
+          animation: cycle 8s linear infinite;
+        }
+        .ghost {
+          position: absolute;
+          left: 0;
+          top: 0;
+          opacity: 0;
+          mix-blend-mode: screen;
+        }
+        .ghost-a {
+          color: #f0abfc;
+          animation: glitch-a 7s steps(1) 2s infinite;
+        }
+        .ghost-b {
+          color: #5eead4;
+          animation: glitch-b 7s steps(1) 2s infinite;
+        }
+
+        /* Prompt */
+        .prompt {
+          position: absolute;
+          left: 0;
+          right: 0;
+          top: 208px;
+          display: flex;
+          justify-content: center;
+          font: 14px/20px 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+          color: #94a3b8;
+          white-space: pre;
+        }
+        .prompt-box {
+          width: 45ch;
+          animation: fade 0.2s 1s both;
+        }
+        .sign {
+          color: #5eead4;
+        }
+        .typed {
+          display: inline-block;
+          vertical-align: top;
+          width: 0;
+          overflow: hidden;
+          animation: type 2.2s steps(42) 1.2s forwards;
+        }
+        .cursor {
+          display: inline-block;
+          vertical-align: top;
+          color: #5eead4;
+          animation: blink 1s steps(1) infinite;
+        }
+
+        @keyframes flip { to { transform: translateY(-7176px); } }
+        @keyframes cycle { to { background-position: -200% 0; } }
+        @keyframes roll { to { transform: translateY(460px); } }
+        @keyframes print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+        @keyframes fade { from { opacity: 0; } }
+        @keyframes type { to { width: 42ch; } }
+        @keyframes blink { 50% { opacity: 0; } }
+        @keyframes glitch-a {
+          0%, 92% { opacity: 0; transform: none; clip-path: inset(0); }
+          93% { opacity: 0.85; transform: translateX(-8.4px); clip-path: inset(16% 0 52% 0); }
+          95% { opacity: 0.85; transform: translateX(16.8px); clip-path: inset(60% 0 18% 0); }
+          97%, 100% { opacity: 0; transform: none; clip-path: inset(0); }
+        }
+        @keyframes glitch-b {
+          0%, 92% { opacity: 0; transform: none; clip-path: inset(0); }
+          93% { opacity: 0.85; transform: translateX(8.4px); clip-path: inset(66% 0 4% 0); }
+          95% { opacity: 0.85; transform: translateX(-8.4px); clip-path: inset(2% 0 70% 0); }
+          97%, 100% { opacity: 0; transform: none; clip-path: inset(0); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          * {
+            animation: none !important;
+          }
+          .typed {
+            width: 42ch;
+          }
+        }
+      </style>
+
+      <div class="fill plasma">
+        <pre>.::::---==+++***#######%%#####**++==--:::....       .......:::::::::::::::::::::----=====++++++=====---------------=========----::::......
+::::--===++***####%%%%%%%%%%###**++==--::....      ......::::::------------------=====+++++++++++====-------------============---::::.....
+::---==++***###%%%%%%%%%%%%%###**++==--::.....   ......::::------------------=====+++++*******++++====------------=============---:::::...
+----==++***##%%%%%%%%#%%%%%%%##**++==--::.............:::----=================+++++*************+++===------------======+++=====---:::::..
+---===++**##%%%%%%%%%%%%%%%%###**++=--:::............:::---=====++++++++++++++++*****########***+++===-------------=====+++=====----::::::
+---===++**##%%%%@@@@%%%%%%%%##**++==--::............:::---====++++++++++++++++*****##########***+++===----::::-----=============----::::::
+---===++**###%%%%@@@%%%%%%###**++==--::.....   .....:::--====+++++++++++++++******###########***++===---::::::::-----===========----::::::
+----===++**###%%%%%%%%%%###***++==--::....      ....:::--===+++++++++++++++++****############**++===--::::::::::::----=========----:::::::
+:-----==+++**######%#####***++==--::....        ....:::--====+++++++++++++++++****##########**++==---::::......:::::-----====-----::::::..
+::::---===+++*****###****+++==--:::...          ....:::--=====++++=========++++****#######***++==---:::..........:::::-----------:::::....
+::::::----===+++++**+++++===--:::...             ...:::---===================+++*****###****++==--:::.....   ......::::--------::::::.....
+::::::::----=======+=====---:::....              ...:::---=========--------===+++*********+++==--:::...        .....::::::---::::::.......
+:..::::::::------====-----::::...               ....:::----======----------===++++*******+++==--::....          .....:::::::::::::........
+:.....:::::::-----------::::....                ....:::-----====-----------====++++****++++==--:::...            ....:::::::::::::........
+:::...:::::::::::----::::::.....               ....::::-------------------====+++++***++++==---::...             ....:::::::::::::........
+:::::::::::::::::::::::::::......            .....::::------------------=====+++++***++++===--::....            ....:::::::::::::::.......
+:::::::::::::::::----::::::::.........   ........::::---------------========+++++****++++===--::...            ....::::-------::::::......
+---::::::::---------------:::::::.............::::::----------============+++++******++++==--:::....         ....::::-----------::::::::::
+-------------------------------::::::::::::::::::::-----------==========+++++*********+++==--:::....       .....:::------==------:::::::::
+==---------====================---------:::::::----------------=======+++++**********+++===--:::..............:::----=========------:::::-
+===============+++++++++++++++========-------------------------=======++++***********+++===--:::...........::::---=============-----------
+============+++++++**********+++++++=======---------------------=====+++++**********+++===---::::........::::---====+++++++=====----------
+===========++++++*****************+++++=====---------------------=====++++*********+++===---:::::.....:::::---====++++++++++=====--------=
+:::::--===++***##########***+++==--::...            .....:::::::::::::::--------=====+++++++====---::::::...::::::------==------::::......
+:::---==++**####%%%%######***++==--::...           ....::::----------------======+++++***+++++===---::::::..::::::-----======----:::::....
+:---===++**##%%%%%%%######***++==--::....        ....:::----================+++++************++===---:::::::::::::----=========----::::::.
+---===++**##%%%%%%%%#######**++==--:::...       ....:::--====++++++++++++++++*****#########***++===--:::::::::::::---===========-----:::::
+--===++**##%%%%@@%%%%%####***++==--:::....    .....::---===++++****************#####%%%%%####**++==--:::::::::::::---=============----::::
+--===++**##%%%%@@@%%%%%###***++==--::...... ......::---==+++******************####%%%%%%%%###**++==--:::::....::::----=====++======-----::
+--===++**###%%%%%%%%%%###***++==--:::............:::--==+++******************####%%%%%%%%%%##**++==--:::.......::::---======+======-------
+--====++***###%%%%%%%###**+++==--:::....    .....::---==+++*******************####%%%%%%%%###**+==--:::.........::::---============-------
+----===+++***#########***++==--:::....      ....:::--===+++********++++++++****####%%%%%%###**++==-:::...........::::---==========--------
+------===++++*********+++==---::....         ...:::--===+++++*++++++++===+++++***####%%####**++==--::....     ....::::---========-------::
+:::-----====+++++++++====---:::...           ...:::--===++++++++++==========+++***#######***++==--::...         ...::::-----===-------::::
+::::::------==========---::::...             ...:::---===++++++=====------====++***********++==-:::..            ...::::------------::::::
+:::::::::-------------:::::....              ...:::---============----------===+++*******++===-:::..             ....:::-----------:::::::
+:::::::::::::------::::::....               ....:::---===========-----------===++++****+++==--:::..               ...::::---------::::::::
+::::::::::::::::::::::::.....              ....::::---==========-----------====++++++++++===--::..               ....::::--------:::::::::
+::::::::::::::::::::::::......            ....::::----=========-----------====++++++++++===--::...               ...::::----------::::::::
+::::::::::::::::::::::::::........    .......::::-----==========--------=====+++++++++++==--:::...              ...::::------------:::::::
+:::::::---------------:::::::..............:::::-------====================++++++++++++===--::...              ...:::----------------:::::
+----------------==----------:::::::::::::::::::--------=================++++++*****++++===--::....           ...:::----========-----------
+--------====================--------:::::::--------------=============++++++********+++==---::....        .....::----=============--------
+-----=======++++++++++++++++======--------------------------========++++++**********+++==---::......   .....::::--====+++++++========---==
+----======+++++************++++++=======---------------------=======++++***********+++===--:::............:::---===++++++++++++===========
+----=====+++++*******###*******+++++======--------------------=====+++++**********+++===---::::.........::::--===+++++****++++++==========
+:::----==+++****##*****+++===--::...               ...::::----------------======+++++++++++===--:::.....    ......::::----------:::::.....
+:----===++***#######****+++==--::...             ....:::---=================+++++*********+++==--:::...... .......:::-------------::::::::
+----==+++**#########****+++==---::...           ...:::--====+++++++++++++++++*****######****++==--:::............::::----======------:::::
+--===+++**###%%%%%##****+++===--::....        ....::---==++++********+++*******############**++==--::............::::---==========--------
+-===+++**###%%%%%%###***+++===--:::....     ....:::--==+++*******************#####%%%%%%%###**+==--:::...........:::---==============-----
+====+++**###%%%%%%####**+++==---:::............:::--==++****#####***********####%%%%%%%%%%##**++==-:::...........:::---====+++++==========
+====+++***###%%%%####***++===--:::............:::--==++***########***********####%%%%%%%%%##**++==-:::...........:::---====+++++++========
+=====+++***#########***++===--:::............:::--==+++***######**************###%%%%%%%%%##**++=--:::...........:::---====++++++++=======
+======++++***********+++==---:::.............:::--==++****####*****+++++++++***####%%%%%%##**++==--::.....   .....:::---===++++++++=======
+---=====+++++++++++++===---:::......    .....::---==++**********+++++=====++++***#########***+==--::....      ....:::---=====+++++========
+------===============----:::.....       .....::--===+++*******++++===========+++****####***++==--::...         ....:::---=================
+------------====------::::.....          ...:::--===+++++++++++====--------====+++********++==--::...           ....:::---================
+:::::--------------:::::.....            ...:::---==+++++++++====------:-----===+++++*+++++==--::...             ...:::----==========-----
+::::::::::::::::::::::.....             ....:::---===++++++=====-----::::----====++++++++===--::...              ...::::-----=====--------
+:::::::::::::::::::::......            .....:::---============------:::::-----====+++++===---::...               ...::::------------------
+:::::::::::::::::::::.......          .....:::----===========-------:::------=====+++=====--:::..               ....:::-------------------
+::::::---------::::::::...................::::----===========---------------======++=====--:::...               ...::::-------------------
+::------------------:::::::............::::::-----==========-------------======++++++===---:::...             ....:::-----=======---------
+---------=========--------:::::::::::::::::-------=========----------=======+++++++++===---:::...            ...::::----=============-----
+------===================---------::::::-------------=====------=========++++++++++++===---:::....        .....:::---=====================
+----=====++++++++++++++++======-----------------------------==========++++++*****++++===---:::.....    .....::::---====++++++++===========
+----====++++*************+++++=======-----------------------=======++++++*********+++===---:::............::::---===++++++++++++++========
+----====+++******#####******+++++======----------------------=====+++++**********++++===---::::........::::---====++++++++++++++++++++++++
+:-----====+++++++++++===---::...                ...:::----==================++++++****++++===--::...            ....:::::--------:::::::::
+-----===++++******++++===--:::...              ...:::--====++++++++++++++++++++**********++==--:::...           ....::::---------------::-
+---====+++*********+++===---::....            ...::--===++++++++++++++++++++******#####***++==--:::...          ....:::-------------------
+-====++++****##****+++===---:::....         ...:::--==+++************+++++******#########**++==--::....        ....:::----================
+====++++****####****++====---:::.....    .....::--==+++****####****************###########**++==--::....      ....:::----=================
+===++++*****####****+++===---:::............:::--==++***#########*************######%%%###***+==--:::.....  ......:::---====++++++++++++++
+===+++++************+++===--::::...........:::--==++***#########******++++*****#####%%%####**++=--:::............:::---====+++++++++++++++
+===++++++*********++++===---:::...........:::--==++***#########****+++++++++****##########***++=--:::............:::---===++++++++++++++**
+=====+++++++++++++++===---::::...........:::--==+++**#########***+++++++++++++****#######***++==--:::............:::---===+++++++++*******
+=========++++++======---::::.............:::--==++***#######***++++==========+++***********++==---::.............:::---====++++++++++++***
+=================-----::::..............:::---==++*****#*****++++====-----=====++++******+++===--::......   .....::::---====++++++++++++++
+-------------------:::::......     .....:::---==+++********+++====-----------====+++++++++===---::.....      .....:::---=====+++++++++++++
+----------------:::::.......       .....:::---==++++****++++====----::::::-----=====++++====---::....         ....::::---=========++++++++
+-------------:::::::......         .....:::---===+++++++++====----:::::::::-----==========---:::....          .....:::----================
+------------:::::::.......        ......:::---===+++++++====----::::::::::::-----=======----:::....           .....::::-----==============
+-------------:::::::........    .......:::----=============----:::::::::::::------====-----:::....            .....::::------=============
+----------------::::::................::::----============-----:::::::::::-------====-----::::....            ....::::--------============
+--------------------::::::.........::::::-----==========-------:::::::::------========----:::.....          .....::::--------=============
+-----=============------::::::::::::::::-------=======---------------------===========----:::.....        ......::::------================
+----=====++++++++======--------::::::----------------------------------========+=======---::::................::::-----===================
+---====++++++++++++++++=====--------------------------------------=======++++++++++====---::::.............:::::----======================
+---===++++************+++++=====------------------------------=======+++++++++++++++====---::::.........:::::----===================++++++
+---===+++*****#####******++++=====--------------------------======+++++**********++++===---::::::::::::::::----=====++++++++++++++++++++++
+-------============---::::...                 ..:::---====++++++==========+++++++***+++++==--:::..               .....::::::--------------
+-----===============---:::....              ...:::--===++++++++++++++===++++++++******+++===--::...              ....:::::---------------=
+---=======++++++====---::::....            ...::---==+++*******++++++++++++++++********+++===--::...            .....::::--------=========
+========+++++++++===----::::.....        ....::--==+++***********++++++++++++++*********+++==--:::...          ....::::-----===========+++
+======++++++++++++===----::::..............:::--==++****#####*****+++++++++++++**********+++==--:::....      .....::::----=======+++++++++
+=====+++++++++++++====---:::::...........:::--==+++**#########****+++++++++++++***********++===--:::.............::::---=====+++++++++****
+==++++++++++++++++====---:::::.........::::--==++***##########***+++++====++++++**********+++==--::::...........:::----====+++++++********
+++++++++++++++++=====----:::::.......::::---==++***##########***++++========+++++********++++==---::::........::::----====++++++********##
+++++++++++=========----::::::.......::::---==++***##########***+++============++++++****++++===---::::.......:::::---====++++++********###
+++==============-----::::::.........::::--===++***########***++++=====---=======+++++++++++===---:::::......:::::----====+++++++********##
+============------::::::............:::---==+++***######****+++===-----------======++++++====----::::.......::::::---=====+++++++********#
+=========-------::::::..............:::---==+++***********+++===----------------===========----:::::.........:::::----======++++++++******
+========------::::::................:::---==+++********++++===----:::::::::-------=======-----:::::..........:::::-----========+++++++++**
+=======------::::::.................:::---===++++***+++++===---:::::::::::::::--------------:::::.............:::::------==========+++++++
+======-------::::::................::::---===+++++++++====---:::::::..:::::::::-----------:::::................:::::--------==========++++
+--======------::::::..............::::----====++++++====----:::::.......::::::::--------::::::.................::::::-----------==========
+---=======------::::::...........:::::----============-----:::::.......::::::::--------::::::..................:::::::-------------=======
+--============-----:::::::::::::::::::-----=========------:::::::...:::::::::----------::::::.................:::::::---------------======
+--================-----::::::::::::::--------====--------::::::::::::::::---------------::::::..............::::::::----------------======
+--====++++++++++=====--------::::::----------------------::::::::::::--------======------::::::...........::::::::----------------========
+--===+++++++++++++++=====---------------------------------:::----------==============-----:::::::....::::::::::-----------------==========
+--===+++**********+++++=====--------------------------------------======++++++++++=====----::::::::::::::::------------------==========+++
+--==++++*************++++=====--------:::::::::::::-----------=====++++++++**+++++++====-----::::::::::----------===================++++++
+----------------:::::.....                 ..:::--===+++++++++++=============+++++++++===---::...                .....::::::::--------====
+-----------------:::::.....              ....::--===+++++*+++++++==============++++++====---:::...              .....:::::::--------======
+------------------:::::......           ...:::--==++++******+++++===============+++++=====---::....            .....::::::--------======++
+===----------------::::::......      .....:::--==+++*********++++================++++=====---:::.....       ......:::::--------======+++++
+=============--------:::::..............:::--===++****###*****+++=================++++=====---::::..............:::::------========+++++**
+==============--------::::::..........:::---==++****######****+++=====----=========+++=====----::::..........:::::------=======++++++*****
++=============--------::::::::....::::::--===++***########***++++====------=================----::::::...:::::::-----=======+++++++*****##
++++==========--------:::::::::::::::::---==+++***#########***+++=====-------================-----:::::::::::::-----======+++++++++*****###
+++++========-------::::::::::::::::::---==+++**##########***+++====----------===============-----:::::::::::-----======++++++++++*****####
++++++======------:::::::::::::::::::---==+++***#########***+++====------------=============------:::::::::------======+++++++++++******###
++++++=====-----:::::::::.....::::::---===++****#######***+++====-----------------========-------:::::::::------=======+++++++++++++*****##
++++++=====----:::::::.........:::::---===++****#####****+++===---------------------------------::::::::::-------===========++++++++++*****
+++++=====-----:::::...........:::::---===+++**********+++==----::::::::---------------------::::::::::::::------=================++++++***
+++++=====-----:::::...........:::::---===++++******+++===----::::::::::::::::::---------:::::::::::::::::::-------==================++++++
+==+=======----::::::..........:::::---===+++++++++++===----::::.......::::::::::::::::::::::::::::::::::::::---------------------======+++
+===========----::::::........:::::----=====++++++====----::::............:::::::::::::::::::::::...::::::::::-----------------------=====+
+============-----:::::::::::::::::-----============----::::..............::::::::::::::::::::.......::::::::::-------------::---------====
+====++++======-----:::::::::::::::------=========-----::::..............:::::::::::::::::::::......:::::::::::-------::::::::::::------===
+====++++++++=====-----:::::::::::-------------------::::::...........:::::::::::-:::::::::::::::::::::::::::::-----::::::::::::::------===
+====++++++++++=====-------:::::::-----------------::::::::::....:::::::::-------------:::::::::::::::::::::--------::::::::::::::------===
+====+++++++++++++=====--------:::::-------------::::::::::::::::::::--------------------::::::::::::::::------------::::::::::::------====
+===+++++*****++++++====--------:::::::::::::::::::::::::::::::-------===============--------:::::::------------------:::::::::------======
+===++++*********++++====------::::::::::::::::::::::::::-------======++++++++++++======--------------------------------:::::------=====+++
+=-----::::::::........                 ...:::--==+++++**++++++=====--------==========----::::....            .......:::::::::::-----====++
+-----:::::::::..........              ....::--===++++***+++++====------------------------::::....           ......:::::::::::-------====++
+-----::::::::::::..........         .....::---==++++*****++++===------------------------:::::......      .......::::::::::---------====+++
+=-----:::::::::::::::..................:::---==+++*******++++===-----::::::-------------:::::.................::::::--------------====++++
+==------::::::::::::::::.............:::---===+++********++++===-----:::::::-------------::::::...........::::::---------------======++++*
+===-------:::::::::::::::::......::::::---==+++***********+++===-----:::::::-------------::::::::.....:::::::------================+++++**
++====-------::::::::::::::::::::::::----===++*****###*****+++===------::::----------------::::::::::::::::-----===================++++****
+++====-------:::::::::::::::::::::----===+++****######***+++====---------------------------::::::::::::-----======++++++++++===++++++****#
+++++====-----:::::::::::::::::::-----===+++***#######****+++===-----------------------------::::::::------====+++++++++++++++++++++++****#
+*++++===-----::::::::::::::::::----====++****########***+++===-------------------------------:::::------=====++++++++++++++++++++++++****#
+**+++====----::::::::::::::::::----===+++****######****+++===------------------------------::::::-------====++++++++++++++++++++++++++****
+**++++====----::::::::::::::::----===+++*****###*****+++===------------------------------:::::::::-----====++++++++++++++++========++++***
+**+++++===----::::::::::::::::----===+++***********+++===----::::::::-----------------::::::::::::-----=====++++++++++++=============++++*
+**+++++====----:::::::::::::::----===++++*******++++===---:::::::::::::------------::::::::::::::::-----====+++++++++======-------=====+++
+++++++++===----:::::::::::::::----====++++++++++++===---:::::......:::::::::::::::::::::::::::::::::-----======++=======-------------====+
+++++++++====-----:::::::::::::----=====++++++++====---::::............:::::::::::::::::::::::::::::::----============------::::::-----====
++++++++++====-----:::::::::::------=============----::::...............:::::::::::::::::......:::::::-----========------::::::::::::----==
+++++++++++====------:::::::::--------========-----::::.................:::::::::::::::::......:::::::-------===-------:::::::::::::::----=
+=++++++++++=====------::::::::------------------:::::.................::::::::::::::::::::..:::::::::---------------::::::......:::::----=
+==++++++++++=====------::::::::::------------:::::::...............:::::::::::::::::::::::::::::::::---------------:::::........:::::----=
+==+++++++++++=====------:::::::::::::::::::::::::::::.........::::::::-------------:::::::::::::::----------------:::::.........::::----==
+==++++++++++++====------::::::::::::::::::::::::::::::::::::::::--------======---------:::::::--------------------:::::........::::----===
+==++++++++++++=====----:::::::::::::::::::::::::::::::::::-------==================-----------------========-----:::::::.....:::::---====+
+=---::::.......                    ....:::--==++++*****++++===------:::::::---------::::::......     ........:::::::::::::::::::-----===++
+---::::.............             .....:::---==+++++**+++++===----:::::::::::::::::::::::........    .......:::::::------::::::::-----====+
+---::::..............................::::--===+++++++++++===----:::::::::::::::::::::::...................:::::-------------:::------====+
+---::::.............................::::---===+++++++++++===---:::::.......::::::::::::.................:::::------------------------====+
+----::::........................::::::---====+++++*+++++===----:::::......:::::::::::::...............::::-----=========------------====++
+==---:::::.........:::::::::::::::::----===++++*****++++===----:::::::::::::::::::::::::............::::----=====+++=======--------=====++
+===---::::::::..:::::::::::::::::-----===++++********+++====---::::::::::::::::::::::::::::......:::::----===+++++++++++=======--======+++
++===----::::::::::::::::::::::------====+++**********+++====----:::::::::::::----::::::::::::::::::::---===++++******+++++============++++
++++===----::::::::::::::::::------====++++***********+++====------:::----------------::::::::::::::----==+++***********++++===========+++*
+*+++===----::::::::::::::::-----====++++************++++===---------------------------::::::::::::---===+++****####*****++++=========++++*
+***+++===----:::::::::::::-----====++++************++++===-------------========--------::::::::::----===++****######****+++===========++++
+****+++===----:::::::::::-----====++++************+++===--------------==========------:::::::::::---===+++***######****+++=============+++
+*****+++===----::::::::::-----====++++**********+++====----:::::::----=========-------:::::::::::---===+++****####****+++====-------====++
+*****+++====-----:::::::-----=====++++*******++++===----:::::::::::-----======------:::::::::::::----==+++**********+++====-----------===+
+*****++++====------::::-------====+++++++++++++===----:::::....::::::--------------:::::::::::::::---===++++******+++====----::::::----===
+*****++++====-----------------=====++++++++=====---::::...........:::::----------:::::::.....:::::----===++++++++++====---:::::::::::----=
++***++++++====-----------------==============----::::..............:::::::----::::::::........:::::---====+++++++===----:::::....:::::----
+++++++++++====--------------------=======------::::.................:::::::::::::::::.........:::::----===========----::::.........::::---
++++++++++=====-------::::::-----------------:::::...................::::::::::::::::..........:::::----==========---::::...........::::---
+=+++++++======------::::::::::::::-----:::::::::..................:::::::::::::::::::........:::::-----========----:::.............::::---
+==+++++======------:::::::::::::::::::::::::::.................:::::::--------::::::::::.::::::::-----=======-----:::..............::::---
+==+++++======-----::::::::::::::::::::::::::.............::::::::----------------::::::::::::::------=======-----::::.............:::----=
+=++++++======----::::::.......................:::::::::::::-------===========-------::::::::-------=========----::::.............:::---===
+---:::....                  .......:::---===+++*****++++===---::::::::::::::::::::::...................:::-----=====--------::::::----====
+--:::....            .............::::---===++++++++++====---::::..........................      ......:::----=======------::::::::-----==
+--:::....         ...............:::::---====++++++++===---::::..........................        .....:::----==========-----::::::::-----=
+--:::.....     ...............:::::::----====+++++++====---::::..........................       .....::::---=====+======----:::::::::----=
+--:::................:::::::::::::::----=====++++++====----:::.............................   .......:::--===++++++++====-----::::::-----=
+---::::.............:::::::::::::------=====+++++++====----::::..............:::...................:::---===++++***++++===-----::::------=
+==---:::...........::::::::::--------=====+++++++++====----:::::::...::::::::::::::::.............:::---==+++********+++===-------------==
++==---:::::......:::::::::--------======++++++++++++====----::::::::::::::::---::::::::..........:::---==++***#####****++===-----------===
+++===---::::::::::::::::-------======+++++++++++++++====-----:::::::---------------:::::::....:::::---==++**#########***++===----------===
+*+++===---:::::::::::::------======++++++*****++++++====---------------=========-----:::::::::::::---==++**####%%%####**++====--------====
+***+++===----::::::::-------=====++++++*******+++++====-------------==============-----::::::::::---==++***###%%%%####**++====--------====
+#***+++===----------------=====++++++********+++++====-------------====++++++++====----::::::::::---==++**###%%%%%###***++===---------====
+##***+++====-------------=====++++++*******+++++====-----:::::-----===+++++++++====----::::::::::---==++**####%%####***++===-----------===
+##****+++====------------=====++++++++*+++++++====----::::::::::----===+++++++====----:::::::::::---==++***########***++==-----::::-----==
+##****++++====----------======+++++++++++++====----::::::::::::::----============----::::::::::::---===++***####****++===---:::::::::----=
+******++++=====----------=======++++++++=====----:::::........::::----=========----::::::....:::::---==+++********+++==---::::::::::::----
+****+++++=====-------------===============----:::::............::::------===------:::::.......::::---===+++++++++++==---::::.......::::---
+++++++++=====------------------======-------::::................:::::-----------:::::..........::::---===+++++++===---::::..........::::--
+++++++=====--------:::::----------------::::::..................:::::---------:::::............::::---===========---::::.............::::-
+=========------:::::::::::::::::::::::::::::...................::::::-------::::::.............::::----========----:::...............:::--
+=======------::::::::::::::::::::::::::::....................::::::---------::::::............::::-----=======----:::......   ......::::--
+======-----::::::........................................:::::::-------------::::::..........::::-----======----::::......   ......::::---
+======-----:::::...................................::::::::-------======------:::::::....:::::::-----======-----:::...............:::----=
+--:::....            .........:::::---===++++++*+++++===---::::..........................     ......:::--===+++++++++====----:::::::------
+-:::....           .........:::::::----====++++++++===---::::.........................          ....:::--===+++++++++===----:::::::::::---
+-:::...          ......::::::::::::-----=============---::::......    ...............           ....:::--===+++++++++===----:::::::::::::-
+-:::....        ....:::::::::::::::------===========---::::.......   ................           ....:::--==+++++*+++++===---::::::::::::::
+-:::.....      .....::::::::::::::-------==========----::::............................         ....::---==+++*****++++==---::::::::::::::
+--:::..............::::::::::::---------==========-----::::................:::::.........      ....:::--==+++********++===---:::::::::::::
+=---:::...........:::::::-------------=============----::::::........:::::::::::::::..............:::--==++****###****++==---::::::::::::-
+===--::::........:::::::-----------================-----::::::::::::::::----------:::::..........:::--==++***#######**+++==---::::::::::--
+++==---:::::::::::::::---------=====================-----::::::::::------=======----:::::.......:::---==++**#########**++===---::::::::---
+*+++==----::::::::::--------=========++++++++=======--------:--------======++======---::::::::::::---==++**###%%%%###***++==----:::::-----
+***++====----------------========+++++++++++++======--------------====+++++++++++===----::::::::::--==++**###%%%%%%##***++==-----:::------
+#***+++====------------=======+++++++++++++++======-------------====+++++*****++++===---:::::::::---==++**###%%%%%###**+++==------:-------
+##***++++=====------========++++++++++++++++=====---------------===++++********+++===---:::::::::---==++**###%%%%###***++===----::::------
+##****++++=================+++++++++++++++=====------::::::-----===++++********+++===---:::::::::---==++***########***++===---:::::::-----
+#*****++++=================+++++++++++++=====----::::::::::::---====+++******++++===---::::::::::---==+++***#####***+++==----:::::::::----
+*****+++++===================+++++++======-----:::::::::::::::---===+++++++++++===---::::::..:::::---==+++********+++===---::::::::::::---
+**++++++=======------==================-----:::::.........:::::---====+++++++===----::::.......::::--===+++++*+++++===---:::::....::::::--
++++++======------------------====--------:::::.............::::----===========----:::...........:::---====++++++====---::::.........:::::-
+=======--------::::::::--------------:::::::................::::----========----::::............::::---===========---::::...........:::::-
+===-------:::::::::::::::::::::::::::::::..................:::::--------------::::...............:::----=======----::::.............:::::-
+=------::::::.................:::::.......................:::::-------------::::........ .......::::-----===------::::..............:::::-
+-----:::::.............................................::::::--------------:::::................::::------------::::...............::::---
+-----::::.......           .......................::::::::-------===-------::::...............:::::------------:::::..............::::----
+--:::....        ......:::::::-----====+++++++++++===---:::............................      .....::---==++**********++===---::::::::::::-
+-:::....        .....::::::::::------==============---::::.......  ..................          ....::--==+++********+++==---::::::::::::::
+-:::....       .....:::::::::::::-------=========----::::......      ................           ...:::--==++********++===---::::.......:::
+:::.....       ....::::::::::::::::-----------------::::.......    ..................           ....::--==+++******+++===--::::..........:
+-:::.....    .....::::::::::::::::::---------------:::::...................::::........         ....::--==+++******+++===--::::...........
+--:::.............:::::::::::::::::----------------:::::...............::::::::::::......      ....:::--==+++*******+++==---:::...........
+---::::...........:::::::--------------------------:::::::........:::::::-------:::::..............::--===++********+++==---::::.........:
+==---:::::......:::::::-----------------------------:::::::::::::::::-------==-----:::::..........:::--==++**********+++==---:::::....::::
++===---::::::::::::::---------------------------------::::::::::------============----::::......::::--==+++***####****++===---::::::::::::
++++===-----:::::::------------================--------------------=====++++++++++===---::::::::::::---==++***######***+++==----:::::::::::
+**+++====---------------=======================----------------=====+++++******++++==----:::::::::---==++***########**+++===----::::::::--
+***++++======-----=============================--------------=====++++***********+++==----:::::::---===++***########**+++===-----::::-----
+*****++++=================++++++++++++========--------------====++++*****#####***+++==----:::::::---===++***#######***+++===--------------
+*****++++++============+++++++++++++++======----------------====+++****#######***+++==---::::::::---===++****####****+++===---------------
+*****++++++===========++++++++++++++======-------::::::-----===+++****#######***+++==---::::::::::---==+++**********+++===------:::-------
+**+++++++================+++++++=======------::::::::::::----===+++****###*****++===---:::::::::::---===++++*****++++====----:::::::------
+++++================================------::::::::::::::::---===++++*********+++==---::::......::::---===++++++++++====----:::::::::::----
+======---------------------==----------::::::.........:::::---===+++++**+++++===---:::..........::::---=====+++=====-----::::::::::::::---
+=--------:::::::::::::------------::::::::.............::::----===++++++++====---:::.............::::----=========----::::::::::::::::::--
+---::::::::::....:::::::::::::::::::::.................::::----============----:::.....     ......::::-----===------:::::::.....::::::::--
+-:::::................................................:::::-----========----::::.....        .....::::------------:::::::.......::::::::--
+::::.......           ..............................::::::------======----::::.....          .....:::::---------:::::::........::::::::---
+::::.....                   ....................:::::::-------======-----::::.....          .....:::::---------:::::::........:::::::-----
+--::::............::::::--------=======+++++++====---::::.................:::::.................:::--==++***#######***++===---::::::::::::
+-::::.............:::::--------------===========----::::...................:::..........    .....:::--==++****###****++===---::::::.....::
+-:::..............:::---------:-------------------:::::...................::::::........      ....:::--==+++*******+++===---::::..........
+::::.............::::-----::::::::::::----------::::::..................::::::::::......      .....::---==+++*****++++==---::::...........
+-:::.............::::----:::::::::::::::::::::::::::::...............::::::::::::::.......    .....:::--===++++++++++===---:::............
+-::::............:::::::::::::::::::::::::::::::::::::.............::::::-------:::::..............:::--===++++++++++===---::::...........
+---::::..........:::::::::::::::::::::::::::::::::::::::.......::::::--------------::::............:::--===++++++++++===---::::...........
+=----:::::::::::::::::::::::::::::::::::::-----:::::::::::::::::::-----==========----::::.........:::---===++++++++++===----:::::.........
+===-----::::::::::::::::----:::::::----------------:::::::::::------=====+++++++===----::::.....:::::---==++++++++++++===----:::::::::::::
++=====----------------------------------------------------------======++++++++++++===---::::::::::::---===++++****++++====----::::::::::::
+++++======--------------------------------------------------======++++++********+++===----:::::::::---===++++******++++====------::::::::-
+*++++++===================================---------------======++++++*************++===----:::::::----===+++*******++++=====--------------
+**+++++++==================================------------======++++********######***+++==----::::::----===++++*******+++++=====-------------
+**+++++++++++=====++++++++++++============-------------=====+++*****###########***++===----::::::----===+++++*****+++++======-------------
++++++++++++=====+++++++++++++++=========---------------====+++****############***++===----:::::::-----===+++++++++++++=======---------====
++++==================+++++++=========-------------------===+++****###########***++===---::::::::::----====+++++++++++=======----------====
+=========--=======================-------:::::::::::----====+++***#########***++===---::::::::::::::---======++++========-----------------
+-------------------------------------::::::::::::::::----===+++*****##******++===---:::.........:::::----=============--------------------
+-::::::::::::::::::::-----------::::::::::......::::::----===++++*******++++===--::::.............::::------=====-------------------------
+::::...............::::::::::::::::::.............:::::---====+++++++++++===---:::.....      ......::::-----------------------------------
+:.........   ....................................::::::----=====+++++====---:::.....          ......:::::------------::::::::::-----------
+.....                 ..........................::::::-----===========----:::....              .....::::::-------::::::::::::::-----------
+....                      ..................::::::::------=========-----:::....               ......::::::::--:::::::::::::::-------------
+----:::::::::::::::-----------==================---:::::...........:::::::::::::::::..........::::--==+++***######***+++===----:::::::::::
+---::::::.....::::::------------------------------:::::.............::::::::::::::::............:::--===+++********+++===----:::::::::....
+--:::::........:::::--------::::::::------------::::::.............::::::------::::::............:::---==++++++++++++===---:::::::........
+-:::::..........::::-----::::::::::::::::::::::::::::.............::::::--------:::::.............:::---====+++++++====---::::::..........
+-:::::..........:::::::::::::::::::::::::::::::::::::............:::::------------::::............::::---============----::::::...........
+--:::::.........:::::::::::::........::::::::::::::::::.......:::::::------==------::::............::::---==========-----::::::...........
+---:::::::......::::::::::::.........:::::::::::::::::::::::::::::------========----:::::.........:::::----=========-----:::::::..........
+-----::::::::::::::::::::::::.....:::::::::::::::::::::::::::::------=============----::::........::::-----=========-----::::::::::::::...
+==------:::::::::::::::::::::::::::::::::::::--------::::---------======++++++++====---:::::::::::::::----==========-------:::::::::::::::
+=====--------------:::::::::::::::::::::----------------------=======+++++++++++++===----::::::::::::----=============---------:::::::::::
+==========----------------------------------------------=========++++++++++***+++++===----:::::::::-----================------------------
++++====================---------------------------==========+++++++++++++*******++++===-----:::::------====================---------------
+++++++============================------------===========++++++******************+++===-------:-------========+++=========================
+++++++=====++++++++++===================------=========+++++******########*******+++===---------------========++++========================
+==============+++++++++++=============----------======+++++****#############****+++===------:::-------============================++++====
+===================================---------------=====+++****#############****+++===----::::::::------========================++++++++===
+-------------===================-------------------====+++***#############***+++===----::::::::::::------======================++++++++===
+:::::::::::--------------------------::::::::::-----===++++***##########***+++===---::::::::::::::::--------=====================++++=====
+:::......:::::::::::-----------::::::::::::::::::----===+++*****####*****+++==---::::...........::::::---------------=====================
+..................::::::::::::::::::::::::::::::::---====++++********++++===---:::................:::::::---------------=================-
+...           ............::::::...........:::::::----====++++++++++++===---:::......       ........:::::::---------------=============---
+.                  .......................::::::::----=====+++++++====---:::.....             ......::::::::::-------------==========-----
+.                     ................::::::::::------=============----:::....                .......::::::::::-----------==========-----:
+==------------------------------=============-----::::::::..:::::::------====------:::::::::::::---===+++*********++++====---------:::::::
+--------::::::::---------------------------------::::::::...:::::::-----======------:::::::::::::----===+++++++++++=====------::::::::::::
+-----::::::::::::::------::::::::::::::--------::::::::::...:::::::-----=======-----:::::::::::::::----==============------::::::::::::::.
+----::::::::::::::::---:::::::....::::::::::::::::::::::::::::::::-----========-----::::::....::::::-----=========------::::::::::::::::..
+---:::::::::::::::::::::::............::::::::::::::::::::::::::::-----=========----::::::......::::::----------------:::::::::::::::::...
+---::::::::::::::::::::................::::::::::::::::::::::::::-----==========-----:::::.......:::::::-----------:::::::::::::::::::::..
+----::::::::::::.......................::::::::::::::::::::::::------============----::::::.....:::::::::---------::::::::::::::::::::::::
+------:::::::::::::...................:::::::::-----::::::::--------=============-----:::::::::::::::::::--------:::::::::::::::::::::::::
+---------:::::::::::::.............::::::::-----------------------================-----:::::::::::::::::---------:::::::::::::::::----::::
+---------------:::::::::::::::::::::::::---------------------======================-----::::::::::::::--------------::::::::--------------
+========-------------::::::::::::::::---------============================+++=======------:::::::::------------------------------======---
+================--------------------------===============++++++++++++++++++++++======---------------------------------------==============
+========================---------------============+++++++++++*****+++++++++++++=====--------------------====-----------========++++++++==
+=================================================++++++++***************++++++++=====-----------------======================++++++++++++++
+----=============================================+++++******#########******+++++=====----------------=====================++++++*******+++
+---------==========================-----=========+++++****#############****++++====-------------------===================+++++*********+++
+::::::--------================--------------======++++****#############***++++===-------::::------------================+++++**********+++
+::::::::::::----------------------------------=====+++****############***+++===-----::::::::::::-----------------=======+++++*********++++
+..........::::::::--------------:::::::::-------===++++****#########***+++===----::::::::::::::::::----------------======+++++*******++++=
+...............:::::::::::::::::::::::::::::-----===++++*************+++===---:::::..........:::::::::--------------=====++++++****++++===
+            .........::::::::::::::::::::::::----====+++++*******++++===---::::.................:::::::::::----------=====++++++++++++===-
+                ............:::::::::::::::::-----====++++++++++++===---::::......       .........::::::::::::-------=====++++++++++===---
+                  ...........:::::::::::::::------=======+++======---::::.....             ........::::::::::::------=====+++++++++===---:
+==============-----------------------=======--------:::::::::-----====++++++++=====--------------====++++++++++++======-------------------
+========------------------::::::::------------------:::::::::-----====+++++++++====----------------================----------------------:
+-=------------:::::--::::::::::::::::::------------::::::::::-----=====+++++++=====-----:::::::-------========--------::::::::----------::
+----------:::::::::::::::..........::::::----------::::::::::-----======+++++=====-----::::::::::----------------:::::::::::::::::-----:::
+--------::::::::::::::...............::::::---------:::::::::------==============-----::::::::::::::---------:::::::::::::::::::::::-:::::
+------:::::::::......................::::::----------::::::::-------============-----:::::::::::::::::::::::::::::::......::::::::::--::::
+------::::::::.............   .......::::::-------------:::----------=========------::::::::::::::::::::::::::::::.........:::::::------::
+-------::::::::.....................::::::----------------------------======--------:::::::::::::::::::::::::::::.........:::::::---------
+---------::::::::..................:::::-------------------------------------------:::::::::::::::::::::::::::::::......:::::::-----------
+-------------::::::::...........::::::------===========----------------------------::::::::::::::::------::::::::::::::::::::-----======--
+-----------------::::::::::::::::::------==============================------------::::::::::::-------------::::::::::::::-----===========
+--------===------------::::::::--------==========+++++++================-------------::::::-------------------::::::::::----=====++++++++=
+------============------------------========+++++++++++++++++++++++========------------------------=====------------------====+++++***++++
+-------==================-------==========+++++++++++***********++++++======--------------------===========-------------====+++*********++
+:-------==================================++++++++******************++++=====-----------------===============---------====+++*****###****+
+::::-------================================++++++*******########*****++++====----------------=================-----======+++****######****
+::::::::------==============================+++++*****############****+++====-----------------=================---======+++****#######***+
+....:::::::----------------------------======+++++****############***+++====-----::::::--------==============-----=====++++***########***+
+.........:::::::--------------------------=====+++*****##########***+++===----::::::::::::-------========---------=====++++***######***+++
+.............::::::::::::::::::::::--------=====+++******#####****+++===----::::::::::::::::-----------------------====++++*****##****++==
+        .........:::::::::::::::::::::------=====++++***********+++===---:::::.........:::::::----------------------====+++*********+++==-
+           .........:::::::::::::::::::------=====++++++++++++++====---::::...............::::::::------------------====++++******+++===--
+            .........::::::::::::::::::-------======++++++++=====---::::.......   .........:::::::::::::::::::------====+++++***++++==---:
+=+++++++++========-------------------==========-------------=====++++********+++++=================+++++++======--------------===========-
+=============---------:::::::::::-------========------------=====+++++******+++++======------================------:::::::------=========-
+==========------::::::::::....::::::------=======------------=====++++++++++++++=====-----------==========------::::::::::::-----========-
+-=====------:::::::::::..........:::::-----======-------------======+++++++++======--------------------------:::::::...:::::::-----=====--
+----------::::::..................::::------====----------------================-------:::::---------------::::::.........:::::-----===---
+---------:::::..........     ......::::------===-------------------=========-------::::::::::::----------::::::............::::-----------
+--------::::::.......        ......::::-----=====-------------------------------:::::::::::::::::-------::::::.............::::------=----
+::-----:::::::........      ......::::-----=======--------------------------:::::::::::::::::::::------:::::::.............::::-----====--
+:::-----:::::::..................::::----===========---------------------::::::::::....:::::::::--------::::::............::::----=======-
+:::-------::::::::............:::::----===============-----------------::::::::::.......:::::::-----------:::::..........::::---==========
+:::-----------:::::::::::::::::::----=======+++==========--------------:::::::::.......::::::--------------::::::......:::::---====+++++==
+:::---------------::::::::::::-----======+++++++++++===========---------::::::::.....:::::::-----=======-----:::::::::::::---===++++++++++
+:::------------------------------=====++++++++++++++++++++=========------::::::::..:::::::-----===========-----:::::::::---===++++******++
+::::-------=======-----------========++++++++++***+++++++++++++======-----:::::::::::::::----=====++++======-------------===+++**********+
+:::::------=========================++++++++****************++++++====----::::::::::::::----====+++++++++====----------====+++***#####****
+::::::------========================++++++++*******************++++====----::::::::::::----===++++++++++++=====------====+++***########***
+.:::::::-------=======================++++++********#######*****++++===----:::::::::::----===+++++++++++++======---=====+++***#########**+
+....::::::--------------------==========+++++******#########*****+++===----:::::::::::----===+++++++++++++==============+++***########***+
+......:::::::----------------------======+++++*****#########****+++===----::::::::::::----===+++++++++++=======---=====+++****#######***++
+.........:::::::::--------------------=====++++******#####*****+++===----:::::::::::::----=====+++++++=======------====+++****#####***+++=
+...........:::::::::::::::::-----------=====+++++************++++===---:::::.....::::::----===============---------====++++**********++==-
+.............:::::::::::::::::::--------======++++++*****+++++===----::::..........:::::-----==========-------------====++++*******++===--
+.............:::::::::::::::::::---------======++++++++++++====---::::..............:::::---------------------------====++++++*+++++==--::
+++++++++++++=====-------:::-------==========================+++++*************+++++==========+++++++++++====----:::::::::----====+++++++++
+=++++++++=====----::::::::::::::----=====+++++===============+++++***********++++==============++++++++====----::::::::::::---====++++++++
+===========----:::::::......:::::----=====++++++==============++++++++**+++++++===================++======----::::::..::::::---===++++++++
+=========----:::::.............:::---=====++++++==================+++++++++======------------============----::::........::::---====+++++=
+---==------::::.................:::---=====++++========-------==============-------:::::-------========-----::::..........::::---=========
+---------:::::.......      .....:::---=====+++=======-------------------------::::::::::::::------====-----::::............:::---=========
+:-------:::::......        .....:::---==============---------------------::::::::......::::::-------------::::.............::::---========
+:::::::::::::.......     ......:::---==============-------::::::::::::::::::.............:::::------------::::.............::::---========
+::::::::::::::................:::----=====+++======------:::::::::::::::::................::::-------------:::.............:::---=========
+::::::::::::::::............::::---=====++++++======------::::::::::::::.........  .......::::----=====----::::...........::::---=========
+::::::::::::::::::::::::::::::----====+++++++++======------:::::::::::::.......     ......:::----========---:::::........:::---=====+++===
+.::::::-------:::::::::::::-----====+++++++++++++=====---------::::::::::......    ......:::---===========----:::::..::::::---===++++++++=
+.::::::-----------------------=====++++++++++++++++======---------:::::::...............:::---===+++++++====---::::::::::----===++++++++++
+.:::::---------------------======+++++++******++++++++=======-------:::::..............:::--===+++++++++++===-----::::-----===+++******+++
+.::::::---------------==========+++++++***********++++++++======-----:::::...........:::---==+++********+++====----------===+++*********++
+.::::::----------===============+++++++****************++++++====----:::::..........:::---==+++**********+++====-------====+++**********++
+.:::::::----------===============+++++++******************+++++===----::::........::::---==++****#####****+++=====--======+++****####***++
+.::::::::--------------============++++++******************++++===----:::::......::::---==++****######****+++============+++****####****++
+..::::::::------------------=========+++++********###*******+++===----:::::.....::::---==+++***######****+++============++++***********++=
+..::::::::::--------------------======++++++***************++++===---:::::.....:::::---==+++****###*****+++=============++++*********+++==
+...::::::::::---------------------======+++++*************+++===----::::.......:::::--===+++**********+++=====------=====++++******+++===-
+...:::::::::::---------------------======+++++++*******++++====---:::::........:::::---==++++******++++====----------====+++++++++++===---
+..:::::::::::------------------------======+++++++++++++=====---::::............::::---===+++++++++++====-------------=====+++++++===---::
+++++++++++++====-----::::::-----====++++++++++++++++++++++++++**************+++++========++++++*****+++++===---:::::::::::---===+++******+
+=+++++++++===----::::::::::::----===++++*****+++++++++++++++++++*********+++++=============++++++***+++++==----:::::::::::---===+++******+
+===++++====----:::::......::::---===++++*******++++++=======+++++++++++++++======-------=====+++++++++++===---:::::...:::::---===++++****+
+=========----::::...........:::---==++++******+++++=========================---------------====+++++++++===---::::......::::---===++++++++
+---===-----::::.............:::---==++++*****+++++======---------====--------::::::::::::----====++++++===---::::........::::---===+++++++
+----------::::..............:::---==+++++***+++++====-------------------:::::::.......:::::---============---:::..........:::---====+++++=
+::------:::::...............:::---==++++++++++++===-----::::::::::::::::::...............:::---==========---::::...........:::---=========
+:::::::::::::...............:::--===+++++++++++===----:::::::::::::::::.......       .....:::---=========---::::...........::::---========
+:::::::::::::.............::::---===++++++++++===----::::::::::::::.........           ....::---=========----:::...........::::---========
+..:::::::::::::.........::::----===+++++++++++===----::::::::..............            ....::---==========---::::..........:::----=======-
+...:::::::::::::::::::::::----====+++++++++++====----:::::::::.............            ...:::--====++++====---::::.......:::::----=======-
+...::::::::::::::::::::------===++++++++++++++====----::::::::::::.........           ....::--===++++++++===---:::::...::::::---==========
+...::::::::::--------------====++++++****++++++====-----:::::::::::::......          ....::--==++++***++++===---:::::::::::----===========
+..::::::::--------------======++++++******++++++=====------::::::::::......         ...:::--==++*********+++==----:::::::----=====++++====
+..:::::::-------------=======++++++*********++++++======-------::::::.......      ....:::--=+++**######***+++===-----------=====++++++++==
+::::::::-------------========+++++++**********+++++++======-----::::::...............::--==++**#########***+++===--------=====++++++++++==
+:::::::-------------=========+++++++*************+++++++=====----:::::.............:::--==++**###%%%%%###***++=====----======+++++++++++==
+::::::---------------==========+++++++**************++++++====----::::............:::--==++*###%%%%%%%###***++==============++++++++++++==
+:::::-------------------=========++++++***************+++++===----::::..........::::--==++**##%%%%%%%%###**+++=============++++++++++++===
+:::-----------------------========++++++**************+++++===---:::::.........::::--==++**##%%%%%%%%###**+++==============++++++++++====-
+:---------------------------========++++++************++++===----::::.........::::--==++**####%%%%%###***+++====------=======+++++=====---
+------------------------------=======+++++++*******++++++===---:::::.........::::---==++***#########***+++====----------=============----:
+-------------------------------========+++++++++++++++====----::::...........:::---==+++***######****+++===---------------========-----:::
+==++++++++====------::::-----===+++************+++++++++++++++*********+++++=============++++**********++===---:::::::::::---==++++*******
+===++++++====----:::::::::---===+++***#####******++++++++++++++++++++++++======-------====++++*********+++===---::::::::::---===+++*******
+===========----::::::::::::---==++***#######*****++++===========++++=======-------------====+++********+++===---::::::::::---===++++******
+-========----:::::......::::--==++***#######****+++===================------:::::::::::---===+++*******+++===---:::::::::::---===+++++++++
+------------::::........::::--==++***######****+++====------------------:::::::.....:::::---==++++****++++===---::::::::::::---====+++++++
+----------:::::.........::::--==+++***###****+++===-----::::::::::::::::::.............:::---===++++++++++==---:::::...::::::---==========
+::::---:::::::..........:::---==+++*********+++===---::::::::::::::::::.......      .....:::--===++++++++===---::::......:::::----========
+::::::::::::::.........::::--===+++********+++==---::::::..................           ....::---===+++++++===---::::.......:::::------===--
+..:::::::::::::.....::::::---==++++******++++==---::::....................             ...:::--===+++++++===---::::........:::::----------
+....::::::::::::::::::::----===++++*****++++==---::::....................              ...:::--===+++++++===---::::........:::::----------
+.....:::::::::::::::::----====++++*****++++===---::::.....................             ...::---==++++++++===---:::::......:::::::---------
+.....::::::::::::::------====+++++****+++++===---::::.....................             ...::--==++++**++++===---::::::::::::::::---------:
+.....:::::::::::--------====+++++*****+++++===----:::::...................            ...::--==+++******+++===---::::::::::::::-----------
+....::::::::::--------=====++++++*****+++++====----::::::::...............          ...:::--=+++****#*****++===----:::::::::--------------
+..::::::::::---------======+++++++****++++++====-----:::::::::::..........        ....::--==++**########***++===------:::-----------------
+::::::::::-----------======+++++++*****+++++++=====------:::::::::.........    .....:::--==+**####%%%%###***++===----------------===------
+:::::::-------------========++++++++****++++++++======------::::::.................::--==++**##%%%%%%%%###**+++===-----------=========----
+---------------------=======++++++++*******++++++++=====-----::::::..............:::--==++*##%%%%@@@%%%%##**+++====--------===========----
+---------------------=========+++++++**********++++++=====----:::::............:::---==+**##%%%@@@@@%%%###**+++=====------===========-----
+---=======------------=========+++++++***********+++++====----::::............:::---=++**##%%%@@@@@@%%%##**+++=====--------========-------
+=================-----==========+++++++**********+++++====----::::...........:::--==++**##%%%%@@@@%%%%##**+++====------------------------:
+=================================++++++++*******+++++====----::::..........::::---==++**##%%%%%%%%%%##***++====-----------------------::::
+===================================+++++++++++++++++====----::::..........::::---==++**###%%%%%%%###***++====---------------------::::::::
+=============-------------===++***#########****+++++++==+++++++++++++======-----------====++*****###****+++==----::::::::---====+++++****+
+============------::::----===++**####%%%#####***++++====================-------::::----===+++***######***+++==----::::::----====+++++***++
+-==========-----:::::::---===++**###%%%%%%###***+++==================------::::::::::----==+++***#####****++===-----:::-----====++++++++++
+--=======-----::::::::::--===+**###%%%%%%###***+++===-------------------::::::::.::::::---==+++***####****++===-----:::------=====++++++++
+-------------:::::::::::--==++**###%%%%%###***++===------::::-------:::::::..........::::--==+++**********++===-----:::::------===========
+:-----------:::::::::::---==++***#########***++==----:::::::::::::::::::...............:::--==+++********+++===----::::::::------=========
+::::::---::::::::::::::---==++***########**++===--:::::.......:::::::........       ....:::--==+++******++++==----:::::::::::-------------
+.:::::::::::::::::::::---===++***######***++==---:::.......................          ....::---==++++***++++===---:::::::::::::::----------
+...:::::::::::::::::----===+++**********+++==--:::........................            ...:::--===++++++++++===---:::::::::::::::::::::::::
+.....:::::::::::::-----====+++*********+++==--:::.........................            ....::--===+++++++++===----:::::::::::::::::::::::::
+.......::::::::::-----====++++*******+++===---:::......    ...............            ...:::--==++++++++++===----:::::::..::::::::::::::::
+.......:::::::::------====++++******++++==---:::........  .................          ....::--===++++**+++++===---:::::::::::::::::::::::..
+.......:::::::::-----====++++++***+++++===---:::...........................         ....::--===+++******+++===----:::::::::::::::::::::...
+......:::::::::------====++++++++++++++===---:::::..........................      ....:::--==+++*********+++===----:::::::::::::::::::::..
+..::::::::::::-------=====+++++++++++++====---::::::.................................:::--==++***#####****+++===----::::::::::::::::::::::
+:::::::::::::--------=====+++++++++++++=====-----:::::::::.........................:::--==++***#########***+++===------:::::::::::::::::::
+--:::::--------------======++++++++++++++=====------::::::::::...................:::---==++**###%%%%%####***++====----------::::::::::::::
+--------------------=======++++++++++++++++======-------::::::::...............:::---==++**###%%%%%%%%###***+++====--------------:::::::::
+=======-------------========+++++++++++++++++++=====------::::::.............::::--===+**###%%%%@@%%%%%##***+++====---------------::::::::
+================-===========+++++++++++++++++++++=====-----:::::............::::--==++**##%%%%@@@@%%%%###**+++====---------------:::::::::
+++++++++=====================++++++++******+++++++=====----:::::..........::::---==++**##%%%%@@@@%%%%###**+++====-------------::::::::::::
++++++++++++==================+++++++++******++++++====----::::::.........::::---==++**###%%%%%%%%%%%##***+++===-----------::::::::::::::::
++***+++++++++==================++++++++++++++++++=====----:::::.........::::---==++***##%%%%%%%%%###***+++===-------::::::::::::::::::::::
+-----========---------===+++**####%%%%####***++++===================------::::::::::----==+++***#####****+++===-------------=======++++++=
+----=========---------===++***##%%%%%%%%%##***+++=====--------==--------:::::::::::::---==+++***#######***+++====----------========+++++==
+----========-----------==++**##%%%%@@%%%%##***++===--------------------:::::::::::::::---==++***########***+++=====-------================
+-----======------------==++**##%%%@@@%%%%##**++===------:::----------:::::::.......::::--==+++**########****+++====--------===============
+----------------------===++**##%%%%%%%%%##**++==---:::::::::::::::::::::::..........::::--==+++***######***++++====-----------=========---
+::-------------------===+++**##%%%%%%%###**++==--:::::::.:::::::::::::::.............:::---==++*****##*****+++====------------------------
+:::::---------------====++***###%%%%###**++==---:::...........:::::::::...............:::---==+++*********+++====--------------------:::::
+.:::::::-----------====+++***#########**++==--:::.................::...................:::--===+++******++++====------::::::::::::::::::::
+...::::::::-------====++++***######***++==---::.....     ..............................:::---===+++++++++++====-----:::::::::::::::::.....
+.....:::::::------====++++***********++==--:::....         ..................... ......:::---===++++++++++====----::::::::::::::..........
+.......::::::-----====++++*********+++==--:::....           ...........................:::---===+++++++++====-----:::::::::...............
+........::::::-----===+++++*****++++===--:::....            ..........................::::---===+++++++++====----:::::::::................
+........::::::-----====++++++++++++===---:::....           ..........................::::---===++++++++++====----:::::::::..............  
+........:::::::-----====++++++++++====---:::......       ..........................::::---===++++++++++++====-----:::::::::...............
+:::::::::::::::-----======+++++++=====---::::....................................:::::---===++++******++++====-----::::::::::.............
+:::::::::::::::------======++++++=====----::::::..............................::::::---===+++**********++++====------:::::::::............
+-----::::::::--------=======+++++=======-----:::::::::.....................:::::::---===+++****####*****++++====-------:::::::::..........
+=-------------------========+++++++=======-------:::::::::::::...........:::::::---===+++***#########****++++====--------:::::::::........
+========-----------=========+++++++++++=======-------:::::::::::........::::::---===+++***############***++++=====--------:::::::::......:
++++++======================++++++++++++++++======------:::::::::.......::::::---===++***####%%%%%#####***++++=====--------::::::::::::::::
+***++++++=================++++++++++++++++++++=====-----::::::::......::::::---===++***###%%%%%%%####***++++=====---------::::::::::::::::
+******++++++==============+++++++++*****+++++++=====----:::::::......::::::---===++***###%%%%%%%####***++++=====--------:::::::::::..:::::
+*******++++++=============+++++++++++**++++++++=====----::::::......::::::---===++***####%%%%#####***++++=====--------::::::::::.......:::
+::--------===========+++***###%%%%%%%###***++===--------------------:::::::......::::---===++*****##*****++++=====-------============-----
+:------==============+++**###%%%@@@%%%%##**++===-----::::-----------::::::::....:::::---==+++***#######****++++======================-----
+------===============+++**##%%%@@@@@%%%##**++==----::::::::::------:::::::::....:::::---==+++***########****++++====================------
+------================++**##%%@@@@@@%%%##*++==---:::::::::::::::--::::::::::::.::::::---===++***########****+++++=================--------
+:-----=============++++**##%%%@@@@@%%%##**+==---:::::::::::::::::::::::::::::::::::::---===+++***######*****+++++==============---------::
+::------=========+++++***##%%%%@@%%%%##**+==--::::........::::::::::::::::::::::::::::---==+++*************+++++===========---------::::::
+::::-----=======+++++***###%%%%%%%%##**++==--:::............::::::::::::::::::::::::::---===++++*********+++++=======------------:::::::::
+::::::-----=====++++****####%%%%%###**++=--:::.....   .......:::::::::::::::::::::::::----===+++++***++++++======------------:::::::......
+..::::::----=====++++***##########**++==--::....        ......:::::::::::::::::::::::::---====+++++++++++=====-----------::::::::.........
+....::::::----===++++*****#####***++==---::...           ......::::::::::::::::::::::::----=====++++++======--------:::::::::::........   
+......:::::----====+++**********+++==--:::...             ......::::::::::::::::::::::-----===============-------::::::::::::.......      
+.......:::::----====++++++**+++++===--:::...              ......::::::::::::::::::::::----===============------::::::::::::.......        
+........:::::----=====+++++++++===---:::....             .......::::::::::::::::::::-----===============------::::::::::::........        
+.........:::::-----======+++=====----:::....            .......:::::::::::::::::::------================------::::::::::::........        
+::......:::::::-----=============---::::.....         .........:::::::::::::::::------======++++++======-------::::::::::::.......        
+:::::::::::::::------===========-----::::.....................::::::::::::::::-----=====+++++++++++======--------:::::::::::.......       
+---:::::::::::--------===========------:::::...............:::::::::::::::::-----=====+++++++++++++++=====-----------::::::::.............
+==-------------------===============------::::::::::::::::::::::::::::::::-----=====++++*********+++++======------------:::::::...........
++======------------=====================-------::::::::::::::::::::::::::-----====++++************+++++======------------:::::::..........
++++++=====================+++++++++++=======--------::::::::::::::::::::-----===++++***************++++=========----------:::::::........:
+***+++++================++++++++++++++++++======------::::::::::::::::::----===++++****######******++++==========----------::::::......:::
+*****++++++===========++++++++++****++++++++=====------::::::::::::::::----====+++****#######*****+++++==========---------:::::::.....::::
+******+++++++=========+++++++++********++++++=====-----::::::::::::::::----===+++*****#####******++++=========-----------:::::::......::::
+:::::-----=====+++++****###%%%%%%%%##***++==---::::::::::::::::::::::::..........::::---===+++********++++++==================------::::::
+:::-----====+++++++****###%%%%@@@%%%##**++==---:::::::::::::::::::::::::::.....:::::---===+++***********+++++++=================-----:::::
+::----====+++++++******##%%%@@@@@@%%##**++==--::::::..:::::::::::::::::::::::::::::---===+++**************++++++++++============-----:::::
+:----====+++++*********##%%%@@@@@@%%##**+==--::::......::::::::-------::::::::::::----===+++**************+++++++++++++++=======-----:::::
+:----====++++*********##%%%@@@@@@%%%#**++=---:::........::::::------------:::::------===++++*************++++++++++============-----::::::
+::----===++++******#####%%%@@@@%%%##**++=--:::...........:::::----------------------====++++***********++++++=================----:::::::.
+:::----===+++*****#####%%%%%%%%%%##**++=--:::.............::::----------------------====+++++*******++++++==================-----:::::....
+::::----===+++****#####%%%%%%%%##**++==--::....      .....::::---------------------=====+++++++++++++++=======-----------------:::::......
+::::::---===++++***############***++=--:::...         .....::::--------------------======+++++++++++=====--------------------:::::........
+...:::::---===+++*****######***+++==--::...            ....:::::-------------------=======++++++======--------::::::----::::::::.....     
+.....::::----===++++*********+++==--:::...             ....::::::------------------=================-----:::::::::::::::::::::......      
+......:::::---====++++++++++++==---::....              .....::::::::::::::---------===============-----::::::::::::::::::::::.....        
+........:::::---======++++=====--:::....               ....:::::::::::::::--------===============-----:::::::::::::::::::::.......        
+.........:::::-----==========---::::...               .....::::::::::::::--------===============-----::::::::..::::::::::::......         
+::.......::::::-------====------:::.....             .....:::::::::::----------=======++++======-----:::::::::::::::::::::::......        
+::::::::::::::::----------------::::......        .......::::::::::----------======+++++++++=====----::::::::::::::::::::::::......       
+--:::::::::::::------------------:::::.................:::::::::::----------=====++++++++++++====----:::::::::::::::::::::::::......     .
+=-------::::-----------=====--------:::::::.........:::::::::::::---------=====+++++++++++++++====-----::::::::::::------::::::...........
+=====--------------===============-------::::::::::::::::::::::::--------=====+++++*******++++====-------::::--------------:::::..........
++++=======----=============++==========---------:::::::::::::::::-------=====++++**********++++====-------------------------::::::......::
+*+++++===============++++++++++++++++=======---------:::::::::::::------====++++***********++++====---------------====-------:::::::..::::
+**+++++++=========++++++++++*****++++++++======-------:::::::::::::-----====++++**********+++++====------------========------:::::::::::::
+**++++++++=======+++++++++***********++++++=====------:::::::::::::-----====++++*********+++++=====-----------=========------::::::::::::-
+.:::::---===+++*****####%%%%%%%###**++==--:::.............::::::::::::.........:::::---===++++++++++++=======================----:::::....
+::::---===+++****######%%%%%%%%%%##**+==--:::............::::::::::::::::::::::::----====+++++++++++++++======================----:::::...
+::----==+++****########%%%%@@%%%%##**+==--:::...........::::::----------:::::------====++++********++++++============+++++=====----:::::..
+:----==+++***##########%%%%@@@%%%##**+==--:::..........:::::--------------------=====++++**********++++++===========+++++++=====---::::::.
+----===++***#####%%%%%%%%%@@@%%%##**++=--:::...........::::-----===================++++************+++++==============+++++=====---:::::..
+----===++***####%%%%%%%%%%@%%%%###*++==--::............:::----===================+++++************++++=========================----::::...
+:----===++***###%%%%%%%%%%%%%%##**++==-:::.....  ......:::----=================++++++************++++====---------============----::::....
+::----===++***###%%%%%%%%%%%###**+==--::....       ....:::----=================+++++***********++++====---------------======-----::::.....
+::::---===++***######%%%####***++==--::...         ....:::----=================+++++*********++++===-----:::::::::-------------::::.......
+::::::---===+++***#######****++==--::...            ...::::----=================+++++******+++++===---:::::::::::::::--------:::::........
+..::::::---===++++*******++++==--:::...             ....:::----------------=====++++++***+++++===---:::::........::::::::::::::::.....    
+.....:::::---====+++++++++===---::...               ....:::-----------------=====++++++++++++===---:::.............::::::::::::......     
+.......:::::----==========----:::...                ....::::----------------=====+++++++++++===---:::...............::::::::::......      
+........::::::--------------::::....               ....:::::----------------====+++++++++++===---:::....... .........:::::::::......      
+::......::::::::-----------::::.....              .....::::----------------=====+++++++++++===--:::......   ........::::::::::......      
+:::::::::::::::::---------::::::.....           ......:::::--------------=====++++++++++++===---:::................::::::::::::.......   .
+-:::::::::::::::-----------::::::...................::::::-------------======++++++**+++++===---:::..............:::::::::::::::..........
+-----::::::::------------------::::::............::::::::------------======++++++*****++++===---::::...........::::::-------:::::.........
+==-----------------=========--------::::::::::::::::::::------------======+++++********++++==---::::.........:::::------------:::::......:
+=======------======================---------:::::::::---------------=====+++++*********+++===---::::::...:::::::-----====------:::::::::::
+++================++++++++++++++++=======---------------------------====+++++**********+++===----::::::::::::-----=========-----::::::::::
+++++===========+++++++++*******++++++++======-----------------------====+++++*********++++===----::::::::::-----============-----:::::::--
+++++=========++++++++***************+++++=====--------::::::::------=====+++++******+++++===-----::::::::-----==============-----::::::---</pre>
+        <div class="fill tint"></div>
+      </div>
+
+      <div class="fill scan"></div>
+
+      <div class="title">
+        <div class="title-box">
+          <pre class="ink">██╗    ██╗███████╗██████╗  ██████╗ ██████╗ ██╗   ██╗   ████████╗██████╗  █████╗  ██████╗███████╗
+██║    ██║██╔════╝██╔══██╗██╔════╝ ██╔══██╗██║   ██║   ╚══██╔══╝██╔══██╗██╔══██╗██╔════╝██╔════╝
+██║ █╗ ██║█████╗  ██████╔╝██║  ███╗██████╔╝██║   ██║█████╗██║   ██████╔╝███████║██║     █████╗
+██║███╗██║██╔══╝  ██╔══██╗██║   ██║██╔═══╝ ██║   ██║╚════╝██║   ██╔══██╗██╔══██║██║     ██╔══╝
+╚███╔███╔╝███████╗██████╔╝╚██████╔╝██║     ╚██████╔╝      ██║   ██║  ██║██║  ██║╚██████╗███████╗
+ ╚══╝╚══╝ ╚══════╝╚═════╝  ╚═════╝ ╚═╝      ╚═════╝       ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚══════╝</pre>
+          <pre class="ghost ghost-a" aria-hidden="true">██╗    ██╗███████╗██████╗  ██████╗ ██████╗ ██╗   ██╗   ████████╗██████╗  █████╗  ██████╗███████╗
+██║    ██║██╔════╝██╔══██╗██╔════╝ ██╔══██╗██║   ██║   ╚══██╔══╝██╔══██╗██╔══██╗██╔════╝██╔════╝
+██║ █╗ ██║█████╗  ██████╔╝██║  ███╗██████╔╝██║   ██║█████╗██║   ██████╔╝███████║██║     █████╗
+██║███╗██║██╔══╝  ██╔══██╗██║   ██║██╔═══╝ ██║   ██║╚════╝██║   ██╔══██╗██╔══██║██║     ██╔══╝
+╚███╔███╔╝███████╗██████╔╝╚██████╔╝██║     ╚██████╔╝      ██║   ██║  ██║██║  ██║╚██████╗███████╗
+ ╚══╝╚══╝ ╚══════╝╚═════╝  ╚═════╝ ╚═╝      ╚═════╝       ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚══════╝</pre>
+          <pre class="ghost ghost-b" aria-hidden="true">██╗    ██╗███████╗██████╗  ██████╗ ██████╗ ██╗   ██╗   ████████╗██████╗  █████╗  ██████╗███████╗
+██║    ██║██╔════╝██╔══██╗██╔════╝ ██╔══██╗██║   ██║   ╚══██╔══╝██╔══██╗██╔══██╗██╔════╝██╔════╝
+██║ █╗ ██║█████╗  ██████╔╝██║  ███╗██████╔╝██║   ██║█████╗██║   ██████╔╝███████║██║     █████╗
+██║███╗██║██╔══╝  ██╔══██╗██║   ██║██╔═══╝ ██║   ██║╚════╝██║   ██╔══██╗██╔══██║██║     ██╔══╝
+╚███╔███╔╝███████╗██████╔╝╚██████╔╝██║     ╚██████╔╝      ██║   ██║  ██║██║  ██║╚██████╗███████╗
+ ╚══╝╚══╝ ╚══════╝╚═════╝  ╚═════╝ ╚═╝      ╚═════╝       ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚══════╝</pre>
+        </div>
+      </div>
+
+      <div class="prompt">
+        <div class="prompt-box"><span class="sign">&gt; </span><span class="typed">gpu time per frame &#183; per pass · per effect</span><span class="cursor">&#9608;</span></div>
+      </div>
+
+      <div class="fill roll"></div>
+      <div class="fill vignette"></div>
+
+      <span class="corner tl">&#9484;&#9472;&#9472;</span>
+      <span class="corner tr">&#9472;&#9472;&#9488;</span>
+      <span class="corner bl">&#9492;&#9472;&#9472;</span>
+      <span class="corner br">&#9472;&#9472;&#9496;</span>
+    </div>
+  </foreignObject>
+</svg>
