@@ -2,7 +2,33 @@
   "name": "webgpu-trace",
   "version": "0.1.0",
   "description": "Times a WebGPU page's own frames with Instruments, three.js or not: GPU time per frame, per pass and per effect.",
+  "keywords": [
+    "webgpu",
+    "three",
+    "three.js",
+    "gpu",
+    "performance",
+    "profiling",
+    "profiler",
+    "benchmark",
+    "frame-time",
+    "fps",
+    "instruments",
+    "xctrace",
+    "metal",
+    "macos",
+    "cli"
+  ],
+  "homepage": "https://github.com/marcofugaro/webgpu-trace#readme",
+  "bugs": {
+    "url": "https://github.com/marcofugaro/webgpu-trace/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marcofugaro/webgpu-trace.git"
+  },
   "license": "MIT",
+  "author": "Marco Fugaro",
   "type": "module",
   "bin": {
     "webgpu-trace": "webgpu-trace.js"
