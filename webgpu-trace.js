@@ -10,10 +10,11 @@
  * through node-page (lib/node-page): Dawn on the Metal GPU, without a browser, on a clock pinned to 1/60 s per frame,
  * its requestAnimationFrame callbacks making the frames. A three.js WebGPURenderer, from any copy of three, names the
  * passes after its scenes and render targets; other pages' passes go by their WebGPU labels. xctrace records this
- * process while the page runs 45 frames as they are, then each effect off and on, --rounds times: those its module
- * scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. The page's fps comes
- * from its frames just before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's
- * clock meanwhile, through sudo. Low Power Mode, which lowers the clocks, gets a warning.
+ * process while the page runs 45 frames as they are, then each effect off and on, --toggle-rounds times: those its
+ * module scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. Effects not
+ * settled within --toggle-tolerance get 2 more rounds, in a second recording. The page's fps comes from its frames just
+ * before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile,
+ * through sudo. Low Power Mode, which lowers the clocks, gets a warning.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, statfsSync, statSync } from 'node:fs'
@@ -35,35 +36,15 @@ const error = (text) => log(item(chalk.red('✖'), text, { style: chalk.red }))
 
 // each flag, with its value, its default and what it does
 const FLAGS = [
+  ['settle=s', '3', 'Animation before the recording, and again after --click.'],
   ['click=text', '', 'Clicks the element with that text first, to get past a start screen.'],
   [
     'toggle=name,folder/name',
     'the exported effects',
     'The effects to cost instead: exported ones or checkboxes, by name, or none.',
   ],
+  ['toggle-rounds=n', '3', 'Times each effect is switched off and on, in one recording.'],
   ['hide=name,name', '', 'Also costs the visibility of the three.js objects with these names.'],
-  [
-    'size=WxH',
-    'a maximized Chrome tab, the main screen less its menu bar, Dock and 110 px of browser UI',
-    'The window in CSS pixels.',
-  ],
-  ['pixel-ratio=n', "the screen's", "The page's devicePixelRatio."],
-  ['settle=ms', '3000', 'Animation before the recording, and again after --click.'],
-  ['frames=n', '30', 'At least this many frames per settle.'],
-  ['timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],
-  ['rounds=n', '3', 'Times each effect is switched off and on, in one recording.'],
-  [
-    'max-rounds=n',
-    'the --rounds',
-    "Most times: more recordings add two rounds of each effect whose cost hasn't settled, up to this.",
-  ],
-  ['tolerance=ms', '0.1', "An effect settles once its cost's 95% interval is within ±tolerance."],
-  [
-    'frames-in-flight=n',
-    '2',
-    'Frames the GPU may still draw when the next starts: 2 as in Chrome, 1 waits for each.',
-  ],
-  ['clock=real', 'pinned', "The page's clock."],
   [
     'out=file',
     '/tmp/<page>-<date>.trace',
@@ -73,6 +54,18 @@ const FLAGS = [
     'gpu-clock',
     'off',
     "Measures the GPU's clock with powermetrics, through sudo, which asks for your password once: the report then warns when the clock held the fps back.",
+  ],
+  [
+    'size=WxH',
+    'a maximized Chrome tab, the main screen less its menu bar, Dock and 110 px of browser UI',
+    'The window in CSS pixels.',
+  ],
+  ['pixel-ratio=n', "the screen's", "The page's devicePixelRatio."],
+  ['timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],
+  [
+    'toggle-tolerance=s',
+    '0.0001',
+    "An effect settles once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording.",
   ],
   ['logs', 'off', "Shows the page's console output. Its errors and warnings are listed at the end either way."],
   ['help', '', 'Shows this help, as a run without arguments does.'],
@@ -158,9 +151,12 @@ function tabOnScreen() {
 const tab = tabOnScreen()
 const [WIDTH, HEIGHT] = flag('size', tab.size).split('x').map(Number)
 const PIXEL_RATIO = Number(flag('pixel-ratio', tab.pixelRatio))
-const SETTLE_MS = Number(flag('settle', 3000))
-const MIN_FRAMES = Number(flag('frames', 30))
-const TIMEOUT_MS = Number(flag('timeout', 120)) * 1000
+// durations are flagged in seconds and kept in ms, rounded clear of float noise
+const ms = (name, fallback) => Number((Number(flag(name, fallback)) * 1000).toPrecision(12))
+const SETTLE_MS = ms('settle', 3)
+// the fewest frames a settle runs, so slow pages still give the fps enough frames
+const SETTLE_FRAMES = 30
+const TIMEOUT_MS = ms('timeout', 120)
 const CLICK = flag('click', null)
 const names = (list) =>
   list
@@ -171,24 +167,22 @@ const names = (list) =>
 const TOGGLES = names(flag('toggle', null))
 // the three.js objects to hide, by name
 const HIDES = names(flag('hide', ''))
-// rounds of each effect: ROUNDS in one recording, then up to MAX_ROUNDS, two more at a time in further recordings,
-// until its cost's 95% interval is within ±TOLERANCE ms
-const ROUNDS = Number(flag('rounds', 3))
-const MAX_ROUNDS = Math.max(ROUNDS, Number(flag('max-rounds', ROUNDS)))
-const TOLERANCE = Number(flag('tolerance', 0.1))
-// 2: the CPU prepares the next frame while the GPU draws this one, as Chrome does; 1 waits for each frame's GPU work
-const FRAMES_IN_FLIGHT = Number(flag('frames-in-flight', 2))
-const CLOCK = flag('clock', 'pinned')
+// rounds of each effect: TOGGLE_ROUNDS in one recording, then 2 more in a second recording for each effect whose
+// cost's 95% interval isn't within ±TOGGLE_TOLERANCE_MS
+const TOGGLE_ROUNDS = Number(flag('toggle-rounds', 3))
+const MAX_ROUNDS = TOGGLE_ROUNDS + 2
+const TOGGLE_TOLERANCE_MS = ms('toggle-tolerance', 0.0001)
+// the CPU prepares the next frame while the GPU draws this one, as Chrome does
+const FRAMES_IN_FLIGHT = 2
+// the page's time advances 1/60 s per frame, so its animation does the same work in every frame
+const CLOCK = 'pinned'
 const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
 const OUT = resolve(expand(flag('out', `/tmp/${basename(PAGE_FILE, '.html')}-${stamp}.trace`)))
 // the canvas as the recording starts, beside the trace
 const SHOT = OUT.replace(/(\.trace)?$/, '.png')
 const valid =
-  [WIDTH, HEIGHT, PIXEL_RATIO, TIMEOUT_MS, ROUNDS, MAX_ROUNDS, TOLERANCE].every((value) => value > 0) &&
-  [SETTLE_MS, MIN_FRAMES].every((value) => value >= 0) &&
-  Number.isInteger(FRAMES_IN_FLIGHT) &&
-  FRAMES_IN_FLIGHT >= 1 &&
-  ['pinned', 'real'].includes(CLOCK)
+  [WIDTH, HEIGHT, PIXEL_RATIO, TIMEOUT_MS, TOGGLE_ROUNDS, TOGGLE_TOLERANCE_MS].every((value) => value > 0) &&
+  SETTLE_MS >= 0
 if (!valid) fail("A flag has a value it can't take", true)
 if (existsSync(OUT)) fail(`${OUT} already exists`)
 
@@ -291,15 +285,15 @@ const page = await openPage(PAGE, {
   ],
 })
 
-// Lets the page animate for `ms`, and at least --frames frames. Returns its frames a second over the second half, as
-// a browser counts them, or NaN with too few frames.
+// Lets the page animate for `ms`, and at least SETTLE_FRAMES frames. Returns its frames a second over the second
+// half, as a browser counts them, or NaN with too few frames.
 const animate = async (ms) => {
   const frames = page.frames
   const starts = []
   page.onFrame = () => starts.push(now())
   await page.wait(ms)
   const deadline = now() + TIMEOUT_MS
-  while (page.frames - frames < MIN_FRAMES && now() < deadline) await page.wait(16)
+  while (page.frames - frames < SETTLE_FRAMES && now() < deadline) await page.wait(16)
   page.onFrame = null
   const late = starts.filter((start) => start >= (starts[0] + starts.at(-1)) / 2)
   return late.length > 1 ? (1000 * (late.length - 1)) / (late.at(-1) - late[0]) : Number.NaN
@@ -374,9 +368,9 @@ try {
     clock: SUDO,
     label: () => labelPasses(page, renderer),
     group: passGroup,
-    minRounds: ROUNDS,
+    minRounds: TOGGLE_ROUNDS,
     maxRounds: MAX_ROUNDS,
-    tolerance: TOLERANCE,
+    tolerance: TOGGLE_TOLERANCE_MS,
     timeout: TIMEOUT_MS,
     log: task,
     lowSpace: () => {
