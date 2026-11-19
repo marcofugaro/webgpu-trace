@@ -303,8 +303,23 @@ const GPU_FLAGS = [
 ]
 // node-page opens the project's pages, and with its module hooks loads their modules from it
 const nodePage = (file) => new URL(`./lib/node-page/${file}`, import.meta.url).href
-enableCompileCache(join((await import(nodePage('files.js'))).CACHE, 'compile'))
+const { CACHE } = await import(nodePage('files.js'))
+enableCompileCache(join(CACHE, 'compile'))
 const { openPage } = await import(nodePage('index.js'))
+
+// the compute pipelines the page builds, for the threads their kernels' registers allow a threadgroup, where the GPU
+// limits them: null elsewhere
+let WATCH = null
+try {
+  WATCH = (await import('./lib/registers.js')).watchPipelines(CACHE)
+} catch {}
+// every recording's passes, with the pipelines they run
+const recorded = []
+const label = () => {
+  const labels = labelPasses(page, caught.renderer)
+  if (WATCH) recorded.push(labels.passes)
+  return labels
+}
 
 // The page's three.js WebGPURenderer, if any: it names the passes, and its scenes have the --hide objects;
 // post-processing's quads aren't scenes.
@@ -403,7 +418,7 @@ try {
     output: OUT,
     pid: nodeProcess.pid,
     clock: SUDO,
-    label: () => labelPasses(page, caught.renderer),
+    label,
     group: passGroup,
     minRounds: TOGGLE_ROUNDS,
     maxRounds: MAX_ROUNDS,
@@ -424,7 +439,7 @@ try {
     limits = await traceCounters(page, {
       output: OUT.replace(/(\.trace)?$/, '-counters.trace'),
       pid: nodeProcess.pid,
-      label: () => labelPasses(page, caught.renderer),
+      label,
       group: passGroup,
       frameMs: summary.frameMs,
       timeout: TIMEOUT_MS,
@@ -481,6 +496,16 @@ try {
     }
   }
   if (PROFILING.reason) notes.push(PROFILING.reason)
+  // each kernel built again for a full threadgroup, after the recordings, as it takes the CPU a while
+  let threads = null
+  if (WATCH) {
+    task("Reading the registers of the page's kernels")
+    try {
+      threads = WATCH.threads(recorded.flat(), passGroup)
+    } catch (thrown) {
+      notes.push(`The kernels' registers weren't read: ${thrown.message}`)
+    }
+  }
   if (GPU_CLOCK) notes.push(gpuClockNote(gpu))
   // a GPU that sets the pace below its top clock, held back by heat or power, draws fewer frames a second than it can
   const { baselineMhz, baselineBusy } = summary
@@ -543,7 +568,7 @@ try {
   const setup = `${WIDTH}×${HEIGHT}, ${ratio}`
   const title = heading(PAGE, setup, chalk.bold.cyan)
   end()
-  log(formatTrace(summary, { title, fps, clockBound, limits, shaders, notes, warnings }))
+  log(formatTrace(summary, { title, fps, clockBound, limits, threads, shaders, notes, warnings }))
   const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
   trace = `${chalk.cyan(OUT)} ${chalk.dim(`${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}, to open in Instruments`)}`
 } catch (thrown) {

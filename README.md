@@ -41,7 +41,9 @@ After timing the frames, webgpu-trace records a few more with the GPU's performa
 integer math, control flow, the L1 or last level cache, texture reads and writes, device memory. It also shows its
 occupancy, the share of the shader cores its threads hold. A unit near 100% is the pass's bottleneck. Low numbers all
 round, with low occupancy, mean the GPU mostly waits: on memory, or for more work. A pass whose shaders spill
-registers to memory gets a ▲ with the bytes each thread spills.
+registers to memory gets a ▲ with the bytes each thread spills. On an M1 or M2, a compute pass whose kernels use so many
+registers that a threadgroup can't hold the GPU's 1024 threads gets a ▲ with the most it holds: fewer of its threads then
+run at once. From the M3 on, the GPU gives threads their registers as they run, so this never limits them.
 
 The report also warns when the GPU split a render pass during the run, as its geometry overflowed the tile buffer,
 which writes the pass to memory and reads it back, and when it recovered from a hang or fault.
