@@ -12,21 +12,23 @@
  * passes after its scenes and render targets; other pages' passes go by their WebGPU labels. xctrace records this
  * process while the page runs 45 frames as they are, then each effect off and on, --toggle-rounds times: those its
  * module scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. Effects not
- * settled within --toggle-tolerance get 2 more rounds, in a second recording. The page's fps comes from its frames just
- * before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile,
- * through sudo. Low Power Mode, which lowers the clocks, gets a warning.
+ * settled within --toggle-tolerance get 2 more rounds, in a second recording. A last, short recording reads the GPU's
+ * performance counters: what keeps each pass busiest. The page's fps comes from its frames just before the recording,
+ * which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile, through sudo. Low Power Mode,
+ * which lowers the clocks, gets a warning.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, statfsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statfsSync, statSync } from 'node:fs'
 import { enableCompileCache } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import { exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
-import { labelPasses, passGroup } from './lib/passes.js'
+import { captureInChild /* , profileFrame, profilingAvailable */ } from './lib/capture.js'
+import { clickText, exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
+import { catchRenderer, labelPasses, passGroup } from './lib/passes.js'
 import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
 import { formatTrace } from './lib/format/report.js'
 import { chalk, heading, item, steps } from './lib/format/style.js'
-import { powerMode, startSudo, traceEffects, xctraceAvailable } from './lib/trace.js'
+import { powerMode, startSudo, traceCounters, traceEffects, xctraceAvailable } from './lib/trace.js'
 
 // The page hides the global `process`, and its performance.now() runs on the page's clock.
 const nodeProcess = process
@@ -67,6 +69,17 @@ const FLAGS = [
     '0.0001',
     "An effect settles once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording.",
   ],
+  // --shaders is commented out: see where PROFILING is set
+  // [
+  //   'shaders',
+  //   'off',
+  //   "Profiles a frame's shaders with macOS's gpudebug: the costliest, with their registers and spills. Needs an M3 or later, and a terminal in a GUI login session.",
+  // ],
+  [
+    'gputrace',
+    'off',
+    "Also saves a frame of the page as a .gputrace beside the trace, to open in Xcode's Metal Debugger.",
+  ],
   ['logs', 'off', "Shows the page's console output. Its errors and warnings are listed at the end either way."],
   ['help', '', 'Shows this help, as a run without arguments does.'],
 ]
@@ -85,7 +98,12 @@ function help() {
   const dim = (text) => text.split(' ').map((word) => chalk.dim(word)).join(' ')
   const width = Math.max(...FLAGS.map(([name]) => `--${name}`.length)) + 2
   log()
-  log(heading('webgpu-trace', "a WebGPU page's GPU time per frame, per pass and per effect, from Instruments"))
+  log(
+    heading(
+      'webgpu-trace',
+      "a WebGPU page's GPU time per frame, per pass and per effect, and what limits each pass, from Instruments",
+    ),
+  )
   log()
   log(item(chalk.bold('Usage    '), USAGE))
   log()
@@ -213,6 +231,20 @@ log()
 // asked for now, as a password prompt minutes into the run would stall it
 const GPU_CLOCK = args.includes('--gpu-clock')
 const SUDO = GPU_CLOCK && startSudo({ log: note })
+// a frame captured as the run ends, which gpudebug profiles with --shaders and --gputrace keeps
+// gpudebug's shader profiling (--shaders) is commented out: it doesn't work yet. gpudebug opens and profiles this
+// frame's .gputrace on its own, but run by webgpu-trace, its session never opens, even with the frame captured in a
+// process of its own that runs its main run loop. A session that hangs leaves gputoolsserviced unanswering, Xcode's
+// GPU tools with it, until the Mac restarts. profileFrame (lib/capture.js) and the report's Shaders section are kept
+// for when it works.
+// const PROFILING = args.includes('--shaders') ? profilingAvailable() : { available: false, reason: null }
+const PROFILING = { available: false, reason: null }
+const GPUTRACE = OUT.replace(/(\.trace)?$/, '.gputrace')
+const KEEP_GPUTRACE = args.includes('--gputrace')
+const CAPTURE = PROFILING.available || KEEP_GPUTRACE
+if (KEEP_GPUTRACE && existsSync(GPUTRACE)) fail(`${GPUTRACE} already exists`)
+// Metal capture stays out of the timed run: the frame is captured in a process of its own
+if (PROFILING.available) delete nodeProcess.env.MTL_CAPTURE_ENABLED
 
 // Another GPU client shares the GPU, and Instruments leaves out the frames it shared. ioreg reports the load since
 // anyone last read it, so the first read can describe the previous run: read twice and keep the second.
@@ -246,29 +278,21 @@ const report = (kind, message) => {
   if (text && !issues.some((issue) => issue.text === text)) issues.push({ kind, text })
 }
 
+// labels reach Metal, and Dawn's timestamps aren't rounded to 65.5 µs
+const GPU_FLAGS = [
+  'enable-dawn-features=use_user_defined_labels_in_backend,disable_symbol_renaming',
+  'disable-dawn-features=timestamp_quantization',
+]
 // node-page opens the project's pages, and with its module hooks loads their modules from it
 const nodePage = (file) => new URL(`./lib/node-page/${file}`, import.meta.url).href
 enableCompileCache(join((await import(nodePage('files.js'))).CACHE, 'compile'))
 const { openPage } = await import(nodePage('index.js'))
 
-// The page's first three.js WebGPURenderer, from whatever copy of three it loads, bundled or not: its constructor sets
-// `this.isWebGPURenderer = true`, which this setter catches once. It names the passes, and its scenes have the --hide
-// objects; post-processing's quads aren't scenes.
-let renderer = null
+// The page's three.js WebGPURenderer, if any: it names the passes, and its scenes have the --hide objects;
+// post-processing's quads aren't scenes.
 const scenes = new Set()
-Object.defineProperty(Object.prototype, 'isWebGPURenderer', {
-  configurable: true,
-  set(value) {
-    delete Object.prototype.isWebGPURenderer
-    this.isWebGPURenderer = value
-    if (value !== true) return
-    renderer = this
-    const { render } = this
-    this.render = function (scene, ...rest) {
-      if (scene?.isObject3D && !scene.isQuadMesh) scenes.add(scene)
-      return render.call(this, scene, ...rest)
-    }
-  },
+const caught = catchRenderer((scene) => {
+  if (scene?.isObject3D && !scene.isQuadMesh) scenes.add(scene)
 })
 
 const page = await openPage(PAGE, {
@@ -278,11 +302,7 @@ const page = await openPage(PAGE, {
   clock: CLOCK,
   framesInFlight: FRAMES_IN_FLIGHT,
   report,
-  // labels reach Metal, and Dawn's timestamps aren't rounded to 65.5 µs
-  gpuFlags: [
-    'enable-dawn-features=use_user_defined_labels_in_backend,disable_symbol_renaming',
-    'disable-dawn-features=timestamp_quantization',
-  ],
+  gpuFlags: GPU_FLAGS,
 })
 
 // Lets the page animate for `ms`, and at least SETTLE_FRAMES frames. Returns its frames a second over the second
@@ -300,6 +320,8 @@ const animate = async (ms) => {
 }
 
 let trace = null
+// the frame kept with --gputrace
+let gputrace = null
 const sizeOf = (dir) =>
   readdirSync(dir, { recursive: true }).reduce((sum, file) => {
     const stats = statSync(join(dir, file))
@@ -333,16 +355,13 @@ try {
   await page.load({ timeout: TIMEOUT_MS })
   let fps = await animate(SETTLE_MS)
   if (page.frames === 0) throw new Error('the page requested no animation frames: nothing to time')
-  if (!renderer) note('No three.js WebGPURenderer: passes go by their WebGPU labels')
+  if (!caught.renderer) note('No three.js WebGPURenderer: passes go by their WebGPU labels')
   if (CLICK) {
     task(`Clicking "${CLICK}"`)
-    // the innermost element with that text: a click on it bubbles to the button's listener
-    const target = [...document.querySelectorAll('body *')].findLast((element) => element.textContent.trim() === CLICK)
-    if (!target) throw new Error(`no element reads "${CLICK}" to click`)
-    target.click()
+    clickText(CLICK)
     fps = await animate(SETTLE_MS)
   }
-  if (HIDES.length > 0 && !renderer)
+  if (HIDES.length > 0 && !caught.renderer)
     throw new Error('--hide hides three.js objects, and the page has no WebGPURenderer')
   const exported = exportedEffects(page.modules)
   const toggles = [
@@ -366,7 +385,7 @@ try {
     output: OUT,
     pid: nodeProcess.pid,
     clock: SUDO,
-    label: () => labelPasses(page, renderer),
+    label: () => labelPasses(page, caught.renderer),
     group: passGroup,
     minRounds: TOGGLE_ROUNDS,
     maxRounds: MAX_ROUNDS,
@@ -380,6 +399,70 @@ try {
   })
   const notes = []
   const warnings = []
+  // what keeps each pass busiest, from a short recording of its own: the counters make a large trace
+  let limits = null
+  try {
+    task('Recording the GPU counters', { still: true })
+    limits = await traceCounters(page, {
+      output: OUT.replace(/(\.trace)?$/, '-counters.trace'),
+      pid: nodeProcess.pid,
+      label: () => labelPasses(page, caught.renderer),
+      group: passGroup,
+      frameMs: summary.frameMs,
+      timeout: TIMEOUT_MS,
+      log: task,
+    })
+    if (limits.size === 0) {
+      notes.push(
+        limits.shared > 0
+          ? "No limits: the GPU counters cover the whole GPU, and another process's work ran through all the " +
+              "page's passes."
+          : "Instruments recorded no GPU counters for the page's passes.",
+      )
+    }
+  } catch (thrown) {
+    if (thrown?.constructor !== Error) throw thrown
+    notes.push(`The GPU counters weren't recorded: ${thrown.message}`)
+  }
+  // a frame of the page as it starts, its passes labelled, captured in a process of its own, for Xcode
+  const shaders = null
+  if (CAPTURE) {
+    try {
+      task('Capturing a frame')
+      await captureInChild({
+        page: PAGE,
+        output: GPUTRACE,
+        width: WIDTH,
+        height: HEIGHT,
+        pixelRatio: PIXEL_RATIO,
+        clock: CLOCK,
+        framesInFlight: FRAMES_IN_FLIGHT,
+        gpuFlags: GPU_FLAGS,
+        settleMs: SETTLE_MS,
+        settleFrames: SETTLE_FRAMES,
+        click: CLICK,
+        timeout: TIMEOUT_MS,
+      })
+      // --shaders, commented out: see where PROFILING is set
+      // if (PROFILING.available) {
+      //   task('Profiling its shaders with gpudebug')
+      //   const profile = await profileFrame(GPUTRACE)
+      //   shaders = profile.shaders
+      //   if (profile.note) notes.push(profile.note)
+      // }
+      if (KEEP_GPUTRACE) {
+        const size = `${(sizeOf(GPUTRACE) / 2 ** 20).toFixed(0)} MB, to open in Xcode`
+        gputrace = `${chalk.cyan(GPUTRACE)} ${chalk.dim(size)}`
+      }
+    } catch (thrown) {
+      if (thrown?.constructor !== Error) throw thrown
+      const what = PROFILING.available ? "The shaders weren't profiled" : "The frame wasn't captured"
+      notes.push(`${what}: ${thrown.message}`)
+    } finally {
+      if (!KEEP_GPUTRACE) rmSync(GPUTRACE, { recursive: true, force: true })
+    }
+  }
+  if (PROFILING.reason) notes.push(PROFILING.reason)
   if (GPU_CLOCK) notes.push(gpuClockNote(gpu))
   // a GPU that sets the pace below its top clock, held back by heat or power, draws fewer frames a second than it can
   const { baselineMhz, baselineBusy } = summary
@@ -423,11 +506,12 @@ try {
   const recordings = recordingsNote(summary)
   if (recordings) notes.push(recordings)
   // the renderer's pixel ratio, or the page's without one
+  const { renderer } = caught
   const ratio = renderer ? `renderer pixelRatio ${renderer.getPixelRatio()}` : `devicePixelRatio ${PIXEL_RATIO}`
   const setup = `${WIDTH}×${HEIGHT}, ${ratio}`
   const title = heading(PAGE, setup, chalk.bold.cyan)
   end()
-  log(formatTrace(summary, { title, fps, clockBound, notes, warnings }))
+  log(formatTrace(summary, { title, fps, clockBound, limits, shaders, notes, warnings }))
   const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
   trace = `${chalk.cyan(OUT)} ${chalk.dim(`${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}, to open in Instruments`)}`
 } catch (thrown) {
@@ -459,8 +543,9 @@ if (issues.length > 0) {
     for (const line of rest) log(chalk.dim(`${' '.repeat(14)}${line.trim()}`))
   }
 }
-if (trace || shot) log()
+if (trace || shot || gputrace) log()
 if (trace) log(item(chalk.bold('Trace'), trace))
+if (gputrace) log(item(chalk.bold('GPU trace'), gputrace))
 if (shot) log(item(chalk.bold('Screenshot'), shot))
 log()
 page.close()

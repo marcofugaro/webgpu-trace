@@ -1,6 +1,6 @@
 <h1 align="center"><img src=".github/header.svg" width="900" alt="webgpu-trace"></h1>
 
-A GPU profiler for WebGPU pages on the Mac: how long each frame, pass and effect takes.
+> A GPU profiler for WebGPU pages on the Mac: how long each frame, pass and effect takes.
 
 ## Requirements
 
@@ -27,17 +27,30 @@ npx webgpu-trace examples/physics.html --click=Start
 You can also make it toggle some effects on/off from your GUI of choice:
 
 ```sh
-npx webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
+npx webgpu-trace examples/sky.html --toggle=Bloom/Enabled
 ```
 
 No dev server is needed. It will record a trace and print a report directly in the console:
 
 ![The report webgpu-trace prints in the terminal](.github/screenshot.png)
 
+### Limits
+
+After timing the frames, webgpu-trace records a few more with the GPU's performance counters. For each pass that takes
+3% of the frame or more, it shows the GPU units the pass keeps busiest, as a share of their peak: F32 or F16 math,
+integer math, control flow, the L1 or last level cache, texture reads and writes, device memory. It also shows its
+occupancy, the share of the shader cores its threads hold. A unit near 100% is the pass's bottleneck. Low numbers all
+round, with low occupancy, mean the GPU mostly waits: on memory, or for more work. A pass whose shaders spill
+registers to memory gets a ▲ with the bytes each thread spills.
+
+### Shaders
+
+`--gputrace` captures one frame of the page beside the trace, to open in Xcode's Metal Debugger on any Apple silicon
+Mac: its shader profiler costs each shader, and each line of it.
+
 ### Effects
 
-webgpu-trace switches each effect off and on while it records, with the others as the demo starts, and reports what it
-costs. There are three ways to give it effects:
+webgpu-trace will switch each effect you specify off and on while it records, with the others as the demo starts, and reports what it costs. There are three ways to give it effects:
 
 - Export an `effects` object from the page's module script, one switch per effect the demo starts with on:
 
@@ -75,6 +88,7 @@ costs. There are three ways to give it effects:
 | `--pixel-ratio=n` | the screen's DPI | The page's `devicePixelRatio`. |
 | `--timeout=s` | 120 | Longest wait for the page to load, or for a block of frames. |
 | `--toggle-tolerance=s` | 0.0001 | An effect has settled once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording. |
+| `--gputrace` | off | Also saves a frame of the page as a `.gputrace` beside the trace, to open in Xcode's Metal Debugger. |
 | `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |
 | `--help` | | Lists the flags. |
 
