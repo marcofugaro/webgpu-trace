@@ -1,7 +1,7 @@
 {
   "name": "webgpu-trace",
   "version": "0.1.0",
-  "description": "Times a WebGPU page's own frames with Instruments, three.js or not: GPU time per frame, per pass and per effect.",
+  "description": "Profile your WebGPU scenes, with Xcode",
   "keywords": [
     "webgpu",
     "three",

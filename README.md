@@ -1,6 +1,6 @@
 <h1 align="center"><img src=".github/header.svg" width="900" alt="webgpu-trace"></h1>
 
-> A GPU profiler for WebGPU pages on the Mac: how long each frame, pass and effect takes.
+> Profile your WebGPU scenes, with Xcode
 
 ## Requirements
 
