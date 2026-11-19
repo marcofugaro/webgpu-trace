@@ -22,7 +22,7 @@ import { existsSync, readdirSync, rmSync, statfsSync, statSync } from 'node:fs'
 import { enableCompileCache } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import { captureInChild /* , profileFrame, profilingAvailable */ } from './lib/capture.js'
+import { captureInChild, profileFrame, profilingAvailable } from './lib/capture.js'
 import { clickText, exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
 import { catchRenderer, labelPasses, passGroup } from './lib/passes.js'
 import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
@@ -70,12 +70,11 @@ const FLAGS = [
     '0.0001',
     "An effect settles once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording.",
   ],
-  // --shaders is commented out: see where PROFILING is set
-  // [
-  //   'shaders',
-  //   'off',
-  //   "Profiles a frame's shaders with macOS's gpudebug: the costliest, with their registers and spills. Needs an M3 or later, and a terminal in a GUI login session.",
-  // ],
+  [
+    'shaders',
+    'off',
+    "Profiles a frame's shaders with macOS's gpudebug: the costliest, with their registers and spills. Needs an M3 or later, Developer Mode, and a terminal in a GUI login session.",
+  ],
   [
     'gputrace',
     'off',
@@ -233,13 +232,7 @@ log()
 const GPU_CLOCK = args.includes('--gpu-clock')
 const SUDO = GPU_CLOCK && startSudo({ log: note })
 // a frame captured as the run ends, which gpudebug profiles with --shaders and --gputrace keeps
-// gpudebug's shader profiling (--shaders) is commented out: it doesn't work yet. gpudebug opens and profiles this
-// frame's .gputrace on its own, but run by webgpu-trace, its session never opens, even with the frame captured in a
-// process of its own that runs its main run loop. A session that hangs leaves gputoolsserviced unanswering, Xcode's
-// GPU tools with it, until the Mac restarts. profileFrame (lib/capture.js) and the report's Shaders section are kept
-// for when it works.
-// const PROFILING = args.includes('--shaders') ? profilingAvailable() : { available: false, reason: null }
-const PROFILING = { available: false, reason: null }
+const PROFILING = args.includes('--shaders') ? profilingAvailable() : { available: false, reason: null }
 const GPUTRACE = OUT.replace(/(\.trace)?$/, '.gputrace')
 const KEEP_GPUTRACE = args.includes('--gputrace')
 const CAPTURE = PROFILING.available || KEEP_GPUTRACE
@@ -458,7 +451,7 @@ try {
     notes.push(`The GPU counters weren't recorded: ${thrown.message}`)
   }
   // a frame of the page as it starts, its passes labelled, captured in a process of its own, for Xcode
-  const shaders = null
+  let shaders = null
   if (CAPTURE) {
     try {
       task('Capturing a frame')
@@ -476,13 +469,12 @@ try {
         click: CLICK,
         timeout: TIMEOUT_MS,
       })
-      // --shaders, commented out: see where PROFILING is set
-      // if (PROFILING.available) {
-      //   task('Profiling its shaders with gpudebug')
-      //   const profile = await profileFrame(GPUTRACE)
-      //   shaders = profile.shaders
-      //   if (profile.note) notes.push(profile.note)
-      // }
+      if (PROFILING.available) {
+        task('Profiling its shaders with gpudebug')
+        const profile = await profileFrame(GPUTRACE)
+        shaders = profile.shaders
+        if (profile.note) notes.push(profile.note)
+      }
       if (KEEP_GPUTRACE) {
         const size = `${(sizeOf(GPUTRACE) / 2 ** 20).toFixed(0)} MB, to open in Xcode`
         gputrace = `${chalk.cyan(GPUTRACE)} ${chalk.dim(size)}`

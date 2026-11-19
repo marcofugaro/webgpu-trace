@@ -58,6 +58,11 @@ file holds its owner's pid, start time and command, and waiters queue in `/tmp/g
 
 ### Shaders
 
+`--shaders` captures one frame of the page and replays it with macOS's `gpudebug`, which costs each shader: the
+report lists the costliest, with the registers each thread uses and the bytes it spills. It needs an M3 or later,
+macOS 27, a terminal in a GUI login session, and Developer Mode (`sudo DevToolsSecurity -enable`): without it, the GPU
+tools wait on a password dialog the terminal can't show.
+
 `--gputrace` captures one frame of the page beside the trace, to open in Xcode's Metal Debugger on any Apple silicon
 Mac: its shader profiler costs each shader, and each line of it.
 
@@ -101,6 +106,7 @@ webgpu-trace will switch each effect you specify off and on while it records, wi
 | `--pixel-ratio=n` | the screen's DPI | The page's `devicePixelRatio`. |
 | `--timeout=s` | 120 | Longest wait for the page to load, or for a block of frames. |
 | `--toggle-tolerance=s` | 0.0001 | An effect has settled once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording. |
+| `--shaders` | off | Profiles a frame's shaders with `gpudebug`: the costliest, with their registers and spills. Needs an M3 or later, Developer Mode, and a terminal in a GUI login session. |
 | `--gputrace` | off | Also saves a frame of the page as a `.gputrace` beside the trace, to open in Xcode's Metal Debugger. |
 | `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |
 | `--help` | | Lists the flags. |
