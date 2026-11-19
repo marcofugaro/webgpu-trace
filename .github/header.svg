@@ -130,7 +130,7 @@
           white-space: pre;
         }
         .prompt-box {
-          width: 45ch;
+          width: 41ch;
           animation: fade 0.2s 1s both;
         }
         .sign {
@@ -141,7 +141,7 @@
           vertical-align: top;
           width: 0;
           overflow: hidden;
-          animation: type 2.2s steps(42) 1.2s forwards;
+          animation: type 2s steps(38) 1.2s forwards;
         }
         .cursor {
           display: inline-block;
@@ -155,7 +155,7 @@
         @keyframes roll { to { transform: translateY(460px); } }
         @keyframes print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
         @keyframes fade { from { opacity: 0; } }
-        @keyframes type { to { width: 42ch; } }
+        @keyframes type { to { width: 38ch; } }
         @keyframes blink { 50% { opacity: 0; } }
         @keyframes glitch-a {
           0%, 92% { opacity: 0; transform: none; clip-path: inset(0); }
@@ -175,7 +175,7 @@
             animation: none !important;
           }
           .typed {
-            width: 42ch;
+            width: 38ch;
           }
         }
       </style>
@@ -762,7 +762,7 @@
       </div>
 
       <div class="prompt">
-        <div class="prompt-box"><span class="sign">&gt; </span><span class="typed">gpu time per frame &#183; per pass · per effect</span><span class="cursor">&#9608;</span></div>
+        <div class="prompt-box"><span class="sign">&gt; </span><span class="typed">Profile your WebGPU scenes, with Xcode</span><span class="cursor">&#9608;</span></div>
       </div>
 
       <div class="fill roll"></div>
