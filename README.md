@@ -43,6 +43,9 @@ occupancy, the share of the shader cores its threads hold. A unit near 100% is t
 round, with low occupancy, mean the GPU mostly waits: on memory, or for more work. A pass whose shaders spill
 registers to memory gets a ▲ with the bytes each thread spills.
 
+The report also warns when the GPU split a render pass during the run, as its geometry overflowed the tile buffer,
+which writes the pass to memory and reads it back, and when it recovered from a hang or fault.
+
 ### Sharing the GPU
 
 Two runs timing the GPU at once would slow each other down. webgpu-trace waits, for as long as it takes, while another

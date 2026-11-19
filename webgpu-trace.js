@@ -255,19 +255,28 @@ if (LOCK.waited > 0) {
 }
 if (!LOCK.held) note(`Running without the GPU lock: ${LOCK.reason}`)
 
-// Another GPU client shares the GPU, and Instruments leaves out the frames it shared. ioreg reports the load since
-// anyone last read it, so the first read can describe the previous run: read twice and keep the second.
-function readUtilization() {
+// The GPU's statistics from ioreg: its load as a percentage, and how many times since the Mac started it split a
+// render pass and recovered from a hang or fault. A pass splits when its geometry overflows the tiler's parameter
+// buffer: the GPU writes what it has drawn so far to memory and reads it back to go on. ioreg reports the load since
+// anyone last read it, so the first read can describe the previous run.
+function readGpu() {
   try {
     const text = execFileSync('ioreg', ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator'], { encoding: 'utf8' })
-    return Number(text.match(/"Device Utilization %"=(\d+)/)?.[1] ?? Number.NaN)
+    const number = (name) => Number(text.match(new RegExp(`"${name}"=(\\d+)`))?.[1] ?? Number.NaN)
+    return {
+      busy: number('Device Utilization %'),
+      splits: number('SplitSceneCount'),
+      recoveries: number('recoveryCount'),
+    }
   } catch {
-    return Number.NaN
+    return { busy: Number.NaN, splits: Number.NaN, recoveries: Number.NaN }
   }
 }
-readUtilization()
+// Another GPU client shares the GPU, and Instruments leaves out the frames it shared: read twice, keep the second.
+readGpu()
 await new Promise((resolve) => setTimeout(resolve, 150))
-const busy = readUtilization()
+const START = readGpu()
+const { busy } = START
 // Low Power Mode lowers the GPU's and CPU's clocks
 const POWER = powerMode()
 
@@ -485,6 +494,20 @@ try {
   if (clock) warnings.push(clock)
   if (busy > 10) {
     warnings.push(`Another GPU client kept the GPU ${busy}% busy at the start: frames it shared are left out.`)
+  }
+  // the counters cover the whole GPU, other processes' work too
+  const END = readGpu()
+  const splits = END.splits - START.splits
+  const recoveries = END.recoveries - START.recoveries
+  if (splits > 0) {
+    warnings.push(
+      `The GPU split render passes ${splits} ${splits === 1 ? 'time' : 'times'}: their geometry overflowed its tile buffer, so it wrote them to memory and read them back. Fewer triangles or draws in a pass avoid it.`,
+    )
+  }
+  if (recoveries > 0) {
+    warnings.push(
+      `The GPU recovered from ${recoveries === 1 ? 'a hang or fault' : `${recoveries} hangs or faults`} during the run: run again, as its times may be off.`,
+    )
   }
   if (POWER === 'low') {
     warnings.push('Low Power Mode is on: the GPU and CPU run at lower clocks, so every time reads high.')
