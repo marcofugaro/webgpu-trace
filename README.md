@@ -43,6 +43,14 @@ occupancy, the share of the shader cores its threads hold. A unit near 100% is t
 round, with low occupancy, mean the GPU mostly waits: on memory, or for more work. A pass whose shaders spill
 registers to memory gets a ▲ with the bytes each thread spills.
 
+### Sharing the GPU
+
+Two runs timing the GPU at once would slow each other down. webgpu-trace waits, for as long as it takes, while another
+of its runs uses the GPU, or any other job that takes the same lock, and says which job it waits for. It takes a lock
+over only once its owner has exited. The lock is the folder `/tmp/gpu-lock/gpu.lock`, made with `mkdir`, whose `owner`
+file holds its owner's pid, start time and command, and waiters queue in `/tmp/gpu-lock/queue`. A run started with
+`GPU_LOCK_HELD` set to the lock owner's pid runs inside that owner's lock.
+
 ### Shaders
 
 `--gputrace` captures one frame of the page beside the trace, to open in Xcode's Metal Debugger on any Apple silicon

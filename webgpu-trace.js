@@ -27,6 +27,7 @@ import { clickText, exportedEffects, findCheckbox, findObjects } from './lib/eff
 import { catchRenderer, labelPasses, passGroup } from './lib/passes.js'
 import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
 import { formatTrace } from './lib/format/report.js'
+import { acquireGpuLock } from './lib/gpu-lock.js'
 import { chalk, heading, item, steps } from './lib/format/style.js'
 import { powerMode, startSudo, traceCounters, traceEffects, xctraceAvailable } from './lib/trace.js'
 
@@ -245,6 +246,14 @@ const CAPTURE = PROFILING.available || KEEP_GPUTRACE
 if (KEEP_GPUTRACE && existsSync(GPUTRACE)) fail(`${GPUTRACE} already exists`)
 // Metal capture stays out of the timed run: the frame is captured in a process of its own
 if (PROFILING.available) delete nodeProcess.env.MTL_CAPTURE_ENABLED
+
+// another run of webgpu-trace, or a GPU job that takes the same lock, runs before or after this one, not during it
+const LOCK = await acquireGpuLock({ onWait: (what) => task(`Waiting for the GPU, ${what}`) })
+if (LOCK.waited > 0) {
+  const waited = LOCK.waited < 120 ? `${LOCK.waited} s` : `${Math.round(LOCK.waited / 60)} min`
+  note(`Got the GPU after ${waited}`)
+}
+if (!LOCK.held) note(`Running without the GPU lock: ${LOCK.reason}`)
 
 // Another GPU client shares the GPU, and Instruments leaves out the frames it shared. ioreg reports the load since
 // anyone last read it, so the first read can describe the previous run: read twice and keep the second.
