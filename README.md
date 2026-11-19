@@ -58,10 +58,14 @@ file holds its owner's pid, start time and command, and waiters queue in `/tmp/g
 
 ### Shaders
 
-`--shaders` captures one frame of the page and replays it with macOS's `gpudebug`, which costs each shader: the
-report lists the costliest, with the registers each thread uses and the bytes it spills. It needs an M3 or later,
-macOS 27, a terminal in a GUI login session, and Developer Mode (`sudo DevToolsSecurity -enable`): without it, the GPU
-tools wait on a password dialog the terminal can't show.
+`--shaders` captures one frame of the page and replays it with macOS's `gpudebug`, which tells which shaders each pass
+runs: the report lists the costliest, with the registers each thread uses and the bytes it spills. Their times are
+the passes' own, from Instruments: a shader that runs alone in a pass gets the pass's time on its GPU channel, and
+shaders that share a pass split it by their times in the replay, marked `~`. A shader in a pass that matches none of
+the Passes rows keeps its time in the replay, marked `*`.
+
+It needs an M3 or later, macOS 27, a terminal in a GUI login session, and Developer Mode
+(`sudo DevToolsSecurity -enable`): without it, the GPU tools wait on a password dialog the terminal can't show.
 
 `--gputrace` captures one frame of the page beside the trace, to open in Xcode's Metal Debugger on any Apple silicon
 Mac: its shader profiler costs each shader, and each line of it.

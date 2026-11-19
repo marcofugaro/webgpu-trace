@@ -471,7 +471,7 @@ try {
       })
       if (PROFILING.available) {
         task('Profiling its shaders with gpudebug')
-        const profile = await profileFrame(GPUTRACE)
+        const profile = await profileFrame(GPUTRACE, { passes: summary.passes, group: passGroup })
         shaders = profile.shaders
         if (profile.note) notes.push(profile.note)
       }
