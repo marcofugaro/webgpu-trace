@@ -26,9 +26,11 @@ import { captureInChild, profileFrame, profilingAvailable } from './lib/capture.
 import { clickText, exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
 import { catchRenderer, labelPasses, passGroup } from './lib/passes.js'
 import { clockWarning, gpuClockNote, recordingsNote } from './lib/format/notes.js'
+import { previewHeatmaps } from './lib/format/heatmaps.js'
+import { watchMemory } from './lib/memory.js'
 import { formatTrace } from './lib/format/report.js'
 import { acquireGpuLock } from './lib/gpu-lock.js'
-import { chalk, heading, item, steps } from './lib/format/style.js'
+import { COLUMNS, chalk, heading, item, steps } from './lib/format/style.js'
 import { powerMode, startSudo, traceCounters, traceEffects, xctraceAvailable } from './lib/trace.js'
 
 // The page hides the global `process`, and its performance.now() runs on the page's clock.
@@ -51,7 +53,7 @@ const FLAGS = [
   [
     'out=file',
     '/tmp/<page>-<date>.trace',
-    'The trace document, for Instruments, and beside it the screenshot, as a .png.',
+    'The trace document, for Instruments, and beside it the screenshot, as a .png, and the heatmaps of --shaders.',
   ],
   [
     'gpu-clock',
@@ -73,7 +75,7 @@ const FLAGS = [
   [
     'shaders',
     'off',
-    "Profiles a frame's shaders with macOS's gpudebug: the costliest, with their registers and spills. Needs an M3 or later, Developer Mode, and a terminal in a GUI login session.",
+    "Profiles a frame's shaders with macOS's gpudebug: the costliest, with their registers, their spills and what holds each back. Needs an M3 or later, Developer Mode, and a terminal in a GUI login session.",
   ],
   [
     'gputrace',
@@ -234,9 +236,11 @@ const SUDO = GPU_CLOCK && startSudo({ log: note })
 // a frame captured as the run ends, which gpudebug profiles with --shaders and --gputrace keeps
 const PROFILING = args.includes('--shaders') ? profilingAvailable() : { available: false, reason: null }
 const GPUTRACE = OUT.replace(/(\.trace)?$/, '.gputrace')
+const HEATMAPS = OUT.replace(/(\.trace)?$/, '.heatmaps')
 const KEEP_GPUTRACE = args.includes('--gputrace')
 const CAPTURE = PROFILING.available || KEEP_GPUTRACE
 if (KEEP_GPUTRACE && existsSync(GPUTRACE)) fail(`${GPUTRACE} already exists`)
+if (PROFILING.available && existsSync(HEATMAPS)) fail(`${HEATMAPS} already exists`)
 // Metal capture stays out of the timed run: the frame is captured in a process of its own
 if (PROFILING.available) delete nodeProcess.env.MTL_CAPTURE_ENABLED
 
@@ -300,6 +304,8 @@ const { CACHE } = await import(nodePage('files.js'))
 enableCompileCache(join(CACHE, 'compile'))
 const { openPage } = await import(nodePage('index.js'))
 
+// the textures and buffers the page creates, and their sizes
+const MEMORY = watchMemory()
 // the compute pipelines the page builds, for the threads their kernels' registers allow a threadgroup, where the GPU
 // limits them: null elsewhere
 let WATCH = null
@@ -348,6 +354,8 @@ const animate = async (ms) => {
 let trace = null
 // the frame kept with --gputrace
 let gputrace = null
+// the heatmaps saved with --shaders
+let maps = null
 const sizeOf = (dir) =>
   readdirSync(dir, { recursive: true }).reduce((sum, file) => {
     const stats = statSync(join(dir, file))
@@ -452,6 +460,8 @@ try {
   }
   // a frame of the page as it starts, its passes labelled, captured in a process of its own, for Xcode
   let shaders = null
+  let heatmaps = null
+  let resources = null
   if (CAPTURE) {
     try {
       task('Capturing a frame')
@@ -471,9 +481,25 @@ try {
       })
       if (PROFILING.available) {
         task('Profiling its shaders with gpudebug')
-        const profile = await profileFrame(GPUTRACE, { passes: summary.passes, group: passGroup })
+        const profile = await profileFrame(GPUTRACE, { passes: summary.passes, group: passGroup, heatmaps: HEATMAPS })
         shaders = profile.shaders
-        if (profile.note) notes.push(profile.note)
+        heatmaps = profile.heatmaps
+        resources = profile.resources
+        notes.push(...profile.notes)
+        // previews in half blocks, which need colors
+        if (heatmaps.length > 0 && chalk.level > 0) {
+          try {
+            const previews = await previewHeatmaps(heatmaps, { width: COLUMNS - 4 })
+            heatmaps = heatmaps.map((heatmap, i) => ({ ...heatmap, preview: previews[i] ?? null }))
+          } catch (thrown) {
+            notes.push(`The heatmaps weren't previewed: ${thrown.message}`)
+          }
+        }
+        if (heatmaps.length > 0) {
+          const count = heatmaps.reduce((sum, heatmap) => sum + Object.keys(heatmap.files).length, 0)
+          const passes = `${heatmaps.length} render pass${heatmaps.length === 1 ? '' : 'es'}`
+          maps = `${chalk.cyan(HEATMAPS)} ${chalk.dim(`${count} images of ${passes}`)}`
+        }
       }
       if (KEEP_GPUTRACE) {
         const size = `${(sizeOf(GPUTRACE) / 2 ** 20).toFixed(0)} MB, to open in Xcode`
@@ -560,7 +586,9 @@ try {
   const setup = `${WIDTH}×${HEIGHT}, ${ratio}`
   const title = heading(PAGE, setup, chalk.bold.cyan)
   end()
-  log(formatTrace(summary, { title, fps, clockBound, limits, threads, shaders, notes, warnings }))
+  const memory = MEMORY.live()
+  const report = { title, fps, clockBound, limits, threads, shaders, heatmaps, memory, resources, notes, warnings }
+  log(formatTrace(summary, report))
   const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
   trace = `${chalk.cyan(OUT)} ${chalk.dim(`${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}, to open in Instruments`)}`
 } catch (thrown) {
@@ -592,9 +620,10 @@ if (issues.length > 0) {
     for (const line of rest) log(chalk.dim(`${' '.repeat(14)}${line.trim()}`))
   }
 }
-if (trace || shot || gputrace) log()
+if (trace || shot || gputrace || maps) log()
 if (trace) log(item(chalk.bold('Trace'), trace))
 if (gputrace) log(item(chalk.bold('GPU trace'), gputrace))
+if (maps) log(item(chalk.bold('Heatmaps'), maps))
 if (shot) log(item(chalk.bold('Screenshot'), shot))
 log()
 page.close()
