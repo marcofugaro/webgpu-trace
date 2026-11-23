@@ -135,7 +135,7 @@ webgpu-trace will switch each effect you specify off and on while it records, wi
 | `--size=WxH` | a maximized Chrome tab | The window in CSS pixels. |
 | `--pixel-ratio=n` | the screen's DPI | The page's `devicePixelRatio`. |
 | `--timeout=s` | 120 | Longest wait for the page to load, or for a block of frames. |
-| `--toggle-tolerance=s` | 0.0001 | An effect has settled once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording. |
+| `--toggle-tolerance=s` | 0.0005 | An effect has settled once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording, if they would settle it. |
 | `--shaders` | off | Profiles a frame's shaders with `gpudebug`: the costliest, with their registers, their spills and what holds each back. Needs an M3 or later, Developer Mode, and a terminal in a GUI login session. |
 | `--gputrace` | off | Also saves a frame of the page as a `.gputrace` beside the trace, to open in Xcode's Metal Debugger. |
 | `--logs` | off | Shows the page's console output. Its errors and warnings are listed at the end either way. |

@@ -12,10 +12,10 @@
  * passes after its scenes and render targets; other pages' passes go by their WebGPU labels. xctrace records this
  * process while the page runs 45 frames as they are, then each effect off and on, --toggle-rounds times: those its
  * module scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. Effects not
- * settled within --toggle-tolerance get 2 more rounds, in a second recording. A last, short recording reads the GPU's
- * performance counters: what keeps each pass busiest. The page's fps comes from its frames just before the recording,
- * which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile, through sudo. Low Power Mode,
- * which lowers the clocks, gets a warning.
+ * settled within --toggle-tolerance get 2 more rounds, in a second recording, if they would settle them. A last, short
+ * recording reads the GPU's performance counters: what keeps each pass busiest. The page's fps comes from its frames
+ * just before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile,
+ * through sudo. Low Power Mode, which lowers the clocks, gets a warning.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, rmSync, statfsSync, statSync } from 'node:fs'
@@ -69,8 +69,9 @@ const FLAGS = [
   ['timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],
   [
     'toggle-tolerance=s',
-    '0.0001',
-    "An effect settles once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a second recording.",
+    '0.0005',
+    "An effect settles once its cost's 95% interval is within ± this. One that hasn't gets 2 more rounds, in a " +
+      'second recording, if they would settle it.',
   ],
   [
     'shaders',
@@ -188,10 +189,10 @@ const TOGGLES = names(flag('toggle', null))
 // the three.js objects to hide, by name
 const HIDES = names(flag('hide', ''))
 // rounds of each effect: TOGGLE_ROUNDS in one recording, then 2 more in a second recording for each effect whose
-// cost's 95% interval isn't within ±TOGGLE_TOLERANCE_MS
+// cost's 95% interval isn't within ±TOGGLE_TOLERANCE_MS and that 2 more would settle
 const TOGGLE_ROUNDS = Number(flag('toggle-rounds', 3))
 const MAX_ROUNDS = TOGGLE_ROUNDS + 2
-const TOGGLE_TOLERANCE_MS = ms('toggle-tolerance', 0.0001)
+const TOGGLE_TOLERANCE_MS = ms('toggle-tolerance', 0.0005)
 // the CPU prepares the next frame while the GPU draws this one, as Chrome does
 const FRAMES_IN_FLIGHT = 2
 // the page's time advances 1/60 s per frame, so its animation does the same work in every frame
@@ -337,9 +338,17 @@ const page = await openPage(PAGE, {
   gpuFlags: GPU_FLAGS,
 })
 
+// `ms` as people read it: 0.5 s, 90 s, 12 min, 1 h 57 min
+const duration = (ms) => {
+  if (ms < 120_000) return `${Number((ms / 1000).toPrecision(2))} s`
+  const minutes = Math.round(ms / 60_000)
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
+
 // Lets the page animate for `ms`, and at least SETTLE_FRAMES frames. Returns its frames a second over the second
 // half, as a browser counts them, or NaN with too few frames.
 const animate = async (ms) => {
+  task(`Animating the page for ${duration(ms)}`)
   const frames = page.frames
   const starts = []
   page.onFrame = () => starts.push(now())
