@@ -32,10 +32,10 @@
   <body>
     <script type="module">
 /**
- * Nature landscape: a small benchmark scene for webgpu-trace. A great grassy hill seen from its slope, a towering tree
- * on top in the center of the frame: 2M instanced grass blades swaying in the wind, a 40 m tree with 45k alpha-tested
- * leaf cards in cloud-like tiers, a sun with a 4096 shadow map, ambient occlusion (GTAO) from a depth and normal
- * prepass, bloom, 4× MSAA.
+ * Nature landscape: a small benchmark scene for webgpu-trace. A great grassy hill seen from its slope, a dirt path
+ * winding up from the viewer's feet to a towering tree on its crest in the center of the frame: 2M instanced grass
+ * blades swaying in the wind, a 40 m tree with 45k alpha-tested leaf cards in cloud-like tiers, a sun with a 4096
+ * shadow map, ambient occlusion (GTAO) from a depth and normal prepass, bloom, 4× MSAA.
  * stats-gl shows the frame rate and the CPU's time a frame, and the GPU's where it supports timestamp queries.
  *
  *   node webgpu-trace.js tests/nature-landscape.html
@@ -59,11 +59,13 @@ import {
   mix,
   mrt,
   mx_noise_float,
+  mx_worley_noise_float,
   normalView,
   normalViewGeometry,
   pass,
   positionGeometry,
   positionLocal,
+  positionView,
   positionWorld,
   positionWorldDirection,
   screenUV,
@@ -98,8 +100,104 @@ function random(seed) {
   }
 }
 
-/** The ground's height at (x, z): a great round hill at the origin, 30 m high, on gently rolling ground. */
-const height = (x, z) => 30 * Math.exp(-(x * x + z * z) / 9800) + 0.6 * Math.sin(x * 0.045 + 1) * Math.cos(z * 0.038)
+// A random number in [0, 1) for grid cell (i, j) and channel k, the same on every run.
+function cellRandom(i, j, k = 0) {
+  let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177)
+  h = Math.imul(h ^ (h >>> 13), 1103515245)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+// Smooth value noise in [0, 1], for patches across the field.
+function valueNoise(x, z) {
+  const [i, j] = [Math.floor(x), Math.floor(z)]
+  const [u, v] = [x - i, z - j].map((f) => f * f * (3 - 2 * f))
+  const top = cellRandom(i, j) + (cellRandom(i + 1, j) - cellRandom(i, j)) * u
+  const bottom = cellRandom(i, j + 1) + (cellRandom(i + 1, j + 1) - cellRandom(i, j + 1)) * u
+  return top + (bottom - top) * v
+}
+
+// Smooth gradient noise in about [-1, 1].
+function noise(x, z) {
+  const [i, j] = [Math.floor(x), Math.floor(z)]
+  const [fx, fz] = [x - i, z - j]
+  const slope = (di, dj) => {
+    const angle = cellRandom(i + di, j + dj, 7) * 2 * Math.PI
+    return Math.cos(angle) * (fx - di) + Math.sin(angle) * (fz - dj)
+  }
+  const [a, b, c, d] = [slope(0, 0), slope(1, 0), slope(0, 1), slope(1, 1)]
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10)
+  const v = fz * fz * fz * (fz * (fz * 6 - 15) + 10)
+  return 1.4 * (a + (b - a) * u + (c - a + (a - b - c + d) * u) * v)
+}
+
+// Octaves of gradient noise, each twice as fine and half as strong.
+function fbm(x, z, octaves) {
+  let sum = 0
+  for (let o = 0, weight = 0.5, scale = 1; o < octaves; o++, weight *= 0.5, scale *= 2.03) {
+    sum += weight * noise(x * scale + 31.7 * o, z * scale - 17.3 * o)
+  }
+  return sum
+}
+
+// 0 at `from`, 1 at `to`, smooth between; `from` may be the larger.
+function ramp(from, to, value) {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
+  return t * t * (3 - 2 * t)
+}
+
+/* ── The land ── */
+
+const SUMMIT = { x: -4, z: 0 }
+
+// (x, z) pushed about by broad noise, so no contour is round.
+const warp = (x, z) => [x + 20 * fbm(x * 0.004, z * 0.004 + 5.3, 2), z + 20 * fbm(x * 0.004 - 3.1, z * 0.004, 2)]
+
+// 1 along the segment from a to b, falling off over `width` meters across it, and by `fall` toward b.
+function ridge(x, z, [ax, az], [bx, bz], width, fall) {
+  const [dx, dz] = [bx - ax, bz - az]
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+  const [ex, ez] = [x - ax - t * dx, z - az - t * dz]
+  return (1 - fall * t) * Math.exp((-0.5 * (ex * ex + ez * ez)) / (width * width))
+}
+
+// How deep in a swale the warped (x, z) lies, 0 to 1. Swales run down the flanks from below the summit, each to its
+// own depth, wandering and widening as they go.
+function swale(x, z) {
+  const [dx, dz] = [x - SUMMIT.x, z - SUMMIT.z]
+  const r = Math.hypot(dx, dz)
+  const reach = ramp(25, 65, r) * (1 - ramp(140, 210, r))
+  if (reach === 0) return 0
+  // noise around a circle that shifts as the radius grows
+  const [cx, cz] = [dx / r, dz / r]
+  const across = noise(1.7 * cx + 0.004 * r + 0.35 * fbm(x * 0.012, z * 0.012, 2), 1.7 * cz - 4.2)
+  const depth = ramp(-0.4, 0.5, noise(1.3 * cx + 7.7, 1.3 * cz))
+  return reach * depth * Math.exp(-((across / 0.3) ** 2))
+}
+
+/**
+ * The land's height at (x, z) before paths wear into it: a great hill, 30 m high, with a lower summit across a col to
+ * its right and a knoll across a saddle to its left, swales down its flanks, rolling ground and hummocks, and far hills
+ * all around.
+ */
+function hill(x, z) {
+  const [wx, wz] = warp(x, z)
+  // the dome, long from back left to front right
+  const [dx, dz] = [wx - SUMMIT.x, wz - SUMMIT.z]
+  const [u, v] = [dx * Math.cos(0.3) + dz * Math.sin(0.3), dz * Math.cos(0.3) - dx * Math.sin(0.3)]
+  let h = 30 * Math.exp(-0.5 * ((u / 80) ** 2 + (v / 66) ** 2))
+  // the lower summit, its ridge falling away behind
+  h += 21 * ridge(wx, wz, [100, -5], [150, -50], 26, 0.5)
+  // the knoll
+  h += 15 * Math.exp(-0.5 * (((wx + 110) / 38) ** 2 + ((wz + 10) / 46) ** 2))
+  h -= 3.4 * swale(wx, wz)
+  h += 1.5 * fbm(x * 0.02, z * 0.02, 3) + 0.3 * fbm(x * 0.11, z * 0.11, 2)
+  const r = Math.hypot(x, z)
+  if (r > 200) h += ramp(200, 380, r) * Math.max(0, 35 + 70 * fbm(x * 0.0025 + 11, z * 0.0025, 4))
+  return h
+}
+
+// How much water gathers at (x, z): above 0 in swales and hollows, below on rises.
+const hollow = (x, z) => swale(...warp(x, z)) - 0.5 * fbm(x * 0.02, z * 0.02, 3)
 
 /* ── Renderer, camera and light ── */
 
@@ -130,18 +228,18 @@ const scene = new THREE.Scene()
 }
 scene.fog = new THREE.Fog(HORIZON, 180, 900)
 
-// standing low on the hill's slope, looking up at its crest
+// standing low on the hill's slope, in the path worn into it, looking up at its crest
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 3000)
-camera.position.set(0, height(0, 130) + 1.7, 130)
+camera.position.set(0, hill(0, 130) + 1.6, 130)
 
 // The crest as the camera sees it: the farthest-up point of the hill along the view. A rounded summit shows only from
 // above it, so from the slope the tree stands just this side of the crest, where it shows from its roots up.
 let crest = 0
-for (let z = 0, steepest = -Infinity; z < camera.position.z - 5; z += 0.25) {
-  const rise = (height(0, z) - camera.position.y) / (camera.position.z - z)
+for (let z = -60, steepest = -Infinity; z < camera.position.z - 5; z += 0.25) {
+  const rise = (hill(0, z) - camera.position.y) / (camera.position.z - z)
   if (rise > steepest) [crest, steepest] = [z, rise]
 }
-const treeBase = new THREE.Vector3(0, height(0, crest + 1.5), crest + 1.5)
+const treeBase = new THREE.Vector3(0, hill(0, crest + 1.5), crest + 1.5)
 camera.lookAt(0, treeBase.y + 5, treeBase.z)
 
 // a late sun from the left and behind, aimed at the tree, so its shadow falls down the slope toward the camera
@@ -155,20 +253,241 @@ sun.shadow.bias = -0.0004
 sun.shadow.normalBias = 0.05
 scene.add(sun, sun.target, new THREE.HemisphereLight('#c4dcf4', '#4b5a2a', 1.4))
 
+/* ── The path ── */
+
+// Points along a Catmull-Rom spline through `points` [x, z], `steps` a span.
+function spline(points, steps = 8) {
+  const out = []
+  for (let k = 0; k < points.length - 1; k++) {
+    const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((d) => points[Math.min(points.length - 1, Math.max(0, k + d))])
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps
+      out.push(
+        [0, 1].map(
+          (a) =>
+            p1[a] +
+            0.5 *
+              ((p2[a] - p0[a]) * t +
+                (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t * t +
+                (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t * t * t),
+        ),
+      )
+    }
+  }
+  out.push(points.at(-1))
+  return out
+}
+
+/**
+ * The wear of paths on a grid of `step` meters: the signed distance to the nearest path's edge, negative on one. A path
+ * is its centerline's points [x, z] and its half-width at a length along it; its edges fray by up to 0.3 m. `at(x, z)`
+ * reads it, `reach` meters off every path.
+ */
+function wear(paths, step = 0.2, reach = 4) {
+  const all = paths.flatMap(({ points }) => points)
+  const margin = reach + 8
+  const [x0, z0] = [0, 1].map((a) => Math.min(...all.map((p) => p[a])) - margin)
+  const [x1, z1] = [0, 1].map((a) => Math.max(...all.map((p) => p[a])) + margin)
+  const [width, height] = [Math.ceil((x1 - x0) / step), Math.ceil((z1 - z0) / step)]
+  const field = new Float32Array(width * height).fill(reach)
+  const cell = (value, origin, count) => Math.min(count - 1, Math.max(0, Math.floor((value - origin) / step)))
+  for (const { points, halfWidth } of paths) {
+    let along = 0
+    for (let k = 0; k < Math.max(1, points.length - 1); k++) {
+      const [a, b] = [points[k], points[k + 1] ?? points[k]]
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
+      const length = Math.hypot(dx, dz)
+      const extent = Math.max(halfWidth(along), halfWidth(along + length)) + reach
+      const [left, right] = [Math.min(a[0], b[0]) - extent, Math.max(a[0], b[0]) + extent]
+      const [back, front] = [Math.min(a[1], b[1]) - extent, Math.max(a[1], b[1]) + extent]
+      for (let j = cell(back, z0, height); j <= cell(front, z0, height); j++) {
+        for (let i = cell(left, x0, width); i <= cell(right, x0, width); i++) {
+          const [x, z] = [x0 + (i + 0.5) * step, z0 + (j + 0.5) * step]
+          const t = length ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (length * length))) : 0
+          const d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) - halfWidth(along + t * length)
+          field[j * width + i] = Math.min(field[j * width + i], d)
+        }
+      }
+      along += length
+    }
+  }
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const [x, z] = [x0 + (i + 0.5) * step, z0 + (j + 0.5) * step]
+      if (field[j * width + i] < reach) field[j * width + i] += 0.4 * fbm(x * 0.7, z * 0.7, 2)
+    }
+  }
+  const at = (x, z) => {
+    const [fx, fz] = [(x - x0) / step - 0.5, (z - z0) / step - 0.5]
+    const [i, j] = [Math.floor(fx), Math.floor(fz)]
+    if (i < 0 || j < 0 || i >= width - 1 || j >= height - 1) return reach
+    const [u, v, k] = [fx - i, fz - j, j * width + i]
+    const top = field[k] + (field[k + 1] - field[k]) * u
+    const bottom = field[k + width] + (field[k + width + 1] - field[k + width]) * u
+    return top + (bottom - top) * v
+  }
+  return { at }
+}
+
+// From the viewer's feet up to the tree, swinging right then left; a fainter trail forking off to the left, across the
+// slope, and fading into the grass; and bare earth around the trunk.
+const paths = (() => {
+  const [from, to] = [
+    [camera.position.x + 0.3, camera.position.z + 8],
+    [treeBase.x, treeBase.z + 5],
+  ]
+  // the way along, and the swing sideways from the straight line, in meters
+  const swings = [[0, 0], [0.12, 0.3], [0.22, 2.5], [0.38, 8], [0.55, 2], [0.7, -7], [0.86, -4], [1, 0]]
+  const main = spline(swings.map(([f, side]) => [0, 1].map((a) => from[a] + (to[a] - from[a]) * f + (a ? 0 : side))))
+  const [x, z] = main[Math.round(main.length * 0.2)]
+  const trail = spline([[x, z], [x - 8, z - 6], [-25, z - 14], [-50, z - 20], [-80, z - 22]])
+  return wear([
+    { points: main, halfWidth: (s) => 0.85 + 0.2 * noise(s * 0.05, 3.7) },
+    { points: trail, halfWidth: (s) => 0.55 * (1 - ramp(30, 90, s)) },
+    { points: [[treeBase.x, treeBase.z]], halfWidth: () => 6.5 },
+  ])
+})()
+
 /* ── The hill ── */
 
-const ground = new THREE.PlaneGeometry(2000, 2000, 400, 400).rotateX(-Math.PI / 2)
-const corners = ground.attributes.position
-for (let i = 0; i < corners.count; i++) corners.setY(i, height(corners.getX(i), corners.getZ(i)))
-ground.computeVertexNormals()
-const soil = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
-soil.name = 'Hill'
-// dark as the blades' roots, so the ground between them reads as shade
-soil.colorNode = mix(color('#1a3a0e'), color('#2f5717'), mx_noise_float(positionWorld.mul(0.12)).mul(0.5).add(0.5))
-const hill = new THREE.Mesh(ground, soil)
-hill.name = 'Hill'
-hill.receiveShadow = true
-scene.add(hill)
+// Coordinates from `from` to `to`, `step` meters apart at `center` and 3% of a step more for each meter away from it.
+function axis(center, from, to, step) {
+  const coords = [center]
+  for (let x = center; x < to; ) coords.push((x = Math.min(to, x + step * (1 + 0.03 * (x - center)))))
+  for (let x = center; x > from; ) coords.unshift((x = Math.max(from, x - step * (1 + 0.03 * (center - x)))))
+  return coords
+}
+
+// The cell of the sorted `coords` that holds v, and how far across it v lies.
+function locate(coords, v) {
+  let [low, high] = [0, coords.length - 1]
+  while (high - low > 1) {
+    const middle = (low + high) >> 1
+    if (coords[middle] > v) high = middle
+    else low = middle
+  }
+  return [low, Math.min(1, Math.max(0, (v - coords[low]) / (coords[low + 1] - coords[low])))]
+}
+
+/**
+ * The ground on a grid, finest around the viewer, and at each corner its height, trodden 15 cm in on the paths, its
+ * normal, its hollow and the paths' wear. `at(x, z)` interpolates the height, normal and hollow between them.
+ */
+function landGrid() {
+  const xs = axis(0, -1000, 1000, 0.4)
+  const zs = axis(camera.position.z, -1000, 400, 0.4)
+  const [nx, nz] = [xs.length, zs.length]
+  const [heights, hollows, worn] = [0, 0, 0].map(() => new Float32Array(nx * nz))
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i
+      worn[k] = paths.at(xs[i], zs[j])
+      heights[k] = hill(xs[i], zs[j]) - 0.15 * ramp(0.2, -0.7, worn[k])
+      hollows[k] = hollow(xs[i], zs[j])
+    }
+  }
+  const normals = new Float32Array(nx * nz * 3)
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const [i0, i1] = [Math.max(0, i - 1), Math.min(nx - 1, i + 1)]
+      const [j0, j1] = [Math.max(0, j - 1), Math.min(nz - 1, j + 1)]
+      const dx = (heights[j * nx + i1] - heights[j * nx + i0]) / (xs[i1] - xs[i0])
+      const dz = (heights[j1 * nx + i] - heights[j0 * nx + i]) / (zs[j1] - zs[j0])
+      const length = Math.hypot(dx, 1, dz)
+      normals.set([-dx / length, 1 / length, -dz / length], (j * nx + i) * 3)
+    }
+  }
+  const sample = { y: 0, normal: new THREE.Vector3(), hollow: 0 }
+  const at = (x, z) => {
+    const [i, u] = locate(xs, x)
+    const [j, v] = locate(zs, z)
+    sample.y = sample.hollow = 0
+    sample.normal.set(0, 0, 0)
+    for (const [k, weight] of [
+      [j * nx + i, (1 - u) * (1 - v)],
+      [j * nx + i + 1, u * (1 - v)],
+      [(j + 1) * nx + i, (1 - u) * v],
+      [(j + 1) * nx + i + 1, u * v],
+    ]) {
+      sample.y += weight * heights[k]
+      sample.hollow += weight * hollows[k]
+      sample.normal.x += weight * normals[k * 3]
+      sample.normal.y += weight * normals[k * 3 + 1]
+      sample.normal.z += weight * normals[k * 3 + 2]
+    }
+    sample.normal.normalize()
+    return sample
+  }
+  return { xs, zs, heights, normals, worn, at }
+}
+const land = landGrid()
+
+function groundGeometry({ xs, zs, heights, normals, worn }) {
+  const [nx, nz] = [xs.length, zs.length]
+  const positions = new Float32Array(nx * nz * 3)
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) positions.set([xs[i], heights[j * nx + i], zs[j]], (j * nx + i) * 3)
+  }
+  // two triangles a cell, wound counterclockwise seen from above
+  const index = new Uint32Array((nx - 1) * (nz - 1) * 6)
+  for (let j = 0, n = 0; j < nz - 1; j++) {
+    for (let i = 0; i < nx - 1; i++, n += 6) {
+      const [a, c] = [j * nx + i, (j + 1) * nx + i]
+      index.set([a, c, a + 1, a + 1, c, c + 1], n)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  geometry.setAttribute('worn', new THREE.BufferAttribute(worn, 1))
+  geometry.setIndex(new THREE.BufferAttribute(index, 1))
+  return geometry
+}
+
+// A surface's view-space normal bumped by a height in meters, from how the height and the surface change across the
+// screen.
+const bump = Fn(([height]) => {
+  const [dx, dy] = [positionView.dFdx(), positionView.dFdy()]
+  const normal = normalViewGeometry.normalize()
+  const [r1, r2] = [dy.cross(normal), normal.cross(dx)]
+  const det = dx.dot(r1)
+  const slope = r1.mul(height.dFdx()).add(r2.mul(height.dFdy()))
+  return det.abs().max(1e-9).mul(normal).sub(det.sign().mul(slope)).normalize()
+})
+
+function createGround() {
+  const soil = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 })
+  soil.name = 'Hill'
+  const p = positionWorld.xz
+  // the paths' edges, frayed finer than the grid
+  const fray = mx_noise_float(p.mul(2.5)).mul(0.12).add(mx_noise_float(p.mul(9)).mul(0.04))
+  const edge = attribute('worn', 'float').add(fray)
+  const bare = smoothstep(-0.12, 0.08, edge).oneMinus()
+  // dark as the blades' roots, so the ground between them reads as shade; trampled to mud along the paths, and green
+  // as the grass far off, where no blades grow
+  const roots = mix(color('#1a3a0e'), color('#2f5717'), mx_noise_float(positionWorld.mul(0.12)).mul(0.5).add(0.5))
+  const trampled = mix(roots, color('#3a3519'), smoothstep(0, 0.8, edge).oneMinus())
+  const patches = mx_noise_float(p.mul(0.04)).add(mx_noise_float(p.mul(0.15)).mul(0.5))
+  const far = mix(color('#36521e'), color('#4f6427'), patches)
+  const meadow = mix(trampled, far, smoothstep(90, 170, positionWorld.distance(cameraPosition)))
+  // packed earth, damp in patches and dustier where most feet go, with pebbles trodden into it
+  const grain = mx_noise_float(p.mul(1.6)).mul(0.5).add(0.5)
+  const pebbles = smoothstep(0.1, 0.22, mx_worley_noise_float(p.mul(3.5)))
+    .oneMinus()
+    .mul(smoothstep(-0.2, 0.4, mx_noise_float(p.mul(0.7))))
+  const damp = smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.35)))
+  const dust = smoothstep(-0.8, -0.3, edge).oneMinus()
+  const loam = mix(color('#3b2f24'), color('#6e5e4b'), grain).mul(mix(1, 0.7, damp)).mul(mix(1, 1.15, dust))
+  const earth = mix(loam, color('#8a8378'), pebbles.mul(0.7))
+  soil.colorNode = mix(meadow, earth, bare)
+  soil.normalNode = bump(grain.mul(0.03).add(pebbles.mul(0.025)).mul(bare))
+
+  const ground = new THREE.Mesh(groundGeometry(land), soil)
+  ground.name = 'Hill'
+  ground.receiveShadow = true
+  return ground
+}
+scene.add(createGround())
 
 /* ── The tree ── */
 
@@ -494,7 +813,7 @@ function createTree() {
     mesh.receiveShadow = true
     tree.add(mesh)
   }
-  tree.position.copy(treeBase).setY(treeBase.y - 0.2)
+  tree.position.copy(treeBase).setY(land.at(treeBase.x, treeBase.z).y - 0.2)
   return tree
 }
 scene.add(createTree())
@@ -527,25 +846,10 @@ function bladeGeometry() {
   return geometry
 }
 
-// A random number in [0, 1) for grid cell (i, j) and channel k, the same on every run.
-function cellRandom(i, j, k = 0) {
-  let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177)
-  h = Math.imul(h ^ (h >>> 13), 1103515245)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
-
-// Smooth value noise in [0, 1], for patches across the field.
-function valueNoise(x, z) {
-  const [i, j] = [Math.floor(x), Math.floor(z)]
-  const [u, v] = [x - i, z - j].map((f) => f * f * (3 - 2 * f))
-  const top = cellRandom(i, j) + (cellRandom(i + 1, j) - cellRandom(i, j)) * u
-  const bottom = cellRandom(i, j + 1) + (cellRandom(i + 1, j + 1) - cellRandom(i, j + 1)) * u
-  return top + (bottom - top) * v
-}
-
 /**
- * Blades in front of the camera, uniform in distance from it, so denser near it, and wider farther away. Wide patches
- * run drier and taller; the tints go in the instance colors.
+ * Blades in front of the camera, uniform in distance from it, so denser near it, and wider farther away. On the paths
+ * only short tufts grow; at their edges fewer and shorter blades lean away. Wide patches run drier and taller, hollows
+ * lusher and rises drier; the tints, with how the slope under each blade faces the sun, go in the instance colors.
  */
 function createGrass(count) {
   const next = random(3)
@@ -554,17 +858,37 @@ function createGrass(count) {
   const [scale, position] = [new THREE.Vector3(), new THREE.Vector3()]
   const [lush, dry, tint] = [new THREE.Color(0.92, 1, 0.86), new THREE.Color(1.4, 1.18, 0.62), new THREE.Color()]
   for (let i = 0; i < count; i++) {
-    const r = 3 + 137 * next()
-    const a = -Math.PI / 2 + (next() - 0.5) * 2.4
-    const x = camera.position.x + r * Math.cos(a)
-    const z = camera.position.z + r * Math.sin(a)
-    const dryness = Math.min(1, Math.max(0, (valueNoise(x * 0.045, z * 0.045) - 0.42) * 3))
-    const tall = 0.75 + 0.6 * valueNoise(x * 0.11 + 7, z * 0.11)
+    let [r, x, z, edge] = [0, 0, 0, 0]
+    do {
+      r = 3 + 137 * next()
+      const a = -Math.PI / 2 + (next() - 0.5) * 2.4
+      x = camera.position.x + r * Math.cos(a)
+      z = camera.position.z + r * Math.sin(a)
+      edge = paths.at(x, z)
+    } while (next() * 0.6 > (edge > 0 ? edge : 0.3 * ramp(0.8, 0.9, valueNoise(x * 1.8 + 5, z * 1.8))))
+    // 0 at a path's edge, 1 off it
+    const trodden = ramp(0, 0.8, edge)
+    const { y, normal, hollow } = land.at(x, z)
+    const wet = Math.min(1, Math.max(-0.5, hollow))
+    const parched = (valueNoise(x * 0.045, z * 0.045) - 0.42) * 3 - 0.8 * wet + 0.5 * (1 - trodden)
+    const dryness = Math.min(1, Math.max(0, parched))
+    const tall = (0.75 + 0.6 * valueNoise(x * 0.11 + 7, z * 0.11)) * (1 + 0.3 * wet) * (0.35 + 0.65 * trodden)
     const h = (0.26 + 0.2 * dryness) * tall * (0.6 + 0.8 * next())
     const w = Math.min(3.2, Math.max(1, Math.sqrt(r / 10))) * (0.75 + 0.5 * next())
-    rotation.setFromEuler(euler.set((next() - 0.5) * 0.6, next() * Math.PI * 2, (next() - 0.5) * 0.6, 'YXZ'))
-    grass.setMatrixAt(i, matrix.compose(position.set(x, height(x, z) - 0.03, z), rotation, scale.set(w, h, h)))
-    grass.setColorAt(i, tint.copy(lush).lerp(dry, dryness).multiplyScalar(0.8 + 0.3 * next()))
+    let [tilt, heading, roll] = [(next() - 0.5) * 0.6, next() * Math.PI * 2, (next() - 0.5) * 0.6]
+    if (edge > 0 && trodden < 1) {
+      // leaning away from the path, whichever way the blade faces: tilt leans it toward its face, roll to its side
+      const [gx, gz] = [paths.at(x + 0.1, z) - paths.at(x - 0.1, z), paths.at(x, z + 0.1) - paths.at(x, z - 0.1)]
+      const lean = (0.2 + 0.5 * (1 - trodden)) / (Math.hypot(gx, gz) || 1)
+      tilt += lean * (gx * Math.sin(heading) + gz * Math.cos(heading))
+      roll -= lean * (gx * Math.cos(heading) - gz * Math.sin(heading))
+    }
+    rotation.setFromEuler(euler.set(tilt, heading, roll, 'YXZ'))
+    grass.setMatrixAt(i, matrix.compose(position.set(x, y - 0.03, z), rotation, scale.set(w, h, h)))
+    // the slope's light against flat ground's
+    const sunlit = Math.min(1.6, Math.max(0.3, normal.dot(TO_SUN) / TO_SUN.y))
+    tint.copy(lush).lerp(dry, dryness)
+    grass.setColorAt(i, tint.multiplyScalar((0.8 + 0.3 * next()) * (0.6 + 0.4 * sunlit)))
   }
   grass.name = 'Grass'
   grass.receiveShadow = true
@@ -629,8 +953,16 @@ occlusion.thickness.value = 1.5
 occlusion.scale.value = 3
 const occlusionDepth = prePass.getTextureNode('depth')
 const denoised = convertToTexture(denoise(occlusion.getTextureNode(), occlusionDepth, prePass.getTextureNode(), camera))
-// the last rows lack samples below the frame and come out unshaded: they take the occlusion just inside instead
-const occlusionMap = denoised.sample(vec2(screenUV.x, screenUV.y.clamp(0.035, 0.965))).r
+// the last rows lack samples below the frame and come out unshaded: they take the occlusion just inside instead,
+// blurred across so it doesn't streak down
+const occlusionMap = mix(
+  denoised.sample(vec2(screenUV.x, screenUV.y.clamp(0.035, 0.965))).r,
+  [-3, -2, -1, 0, 1, 2, 3]
+    .map((k) => denoised.sample(vec2(screenUV.x.add(k * 0.01), 0.965)).r)
+    .reduce((sum, sample) => sum.add(sample))
+    .div(7),
+  smoothstep(0.94, 0.965, screenUV.y),
+)
 // it shades the finished image, after the scene pass: the scene's materials never sample it, so the occlusion is
 // always rendered before it's read, and switching it recompiles nothing
 const sceneColor = scenePass.getTextureNode()
