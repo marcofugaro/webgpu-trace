@@ -10,9 +10,10 @@
  * through node-page (lib/node-page): Dawn on the Metal GPU, without a browser, on a clock pinned to 1/60 s per frame,
  * its requestAnimationFrame callbacks making the frames. A three.js WebGPURenderer, from any copy of three, names the
  * passes after its scenes and render targets; other pages' passes go by their WebGPU labels. xctrace records this
- * process while the page runs 45 frames as they are, then each effect off and on, --toggle-rounds times: those its
- * module scripts export as `effects` (or the --toggle effects and checkboxes), and the --hide objects. Effects not
- * settled within --toggle-tolerance get 2 more rounds, in a second recording, if they would settle them. A last, short
+ * process while the page runs 45 frames as they are, then each effect off and on, --toggle-rounds times, as fast as
+ * the GPU draws them, each cost then given as its share of the frame at 60 fps: those its module scripts export as
+ * `effects` (or the --toggle effects and checkboxes), and the --hide objects. Effects not settled within
+ * --toggle-tolerance get 2 more rounds, in a second recording, if they would settle them. A last, short
  * recording reads the GPU's performance counters: what keeps each pass busiest. The page's fps comes from its frames
  * just before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile,
  * through sudo. Low Power Mode, which lowers the clocks, gets a warning.
@@ -22,6 +23,7 @@ import { existsSync, readdirSync, rmSync, statfsSync, statSync, writeFileSync } 
 import { enableCompileCache } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { captureInChild, profileFrame, profilingAvailable, replayFrame } from './lib/capture.js'
 import { clickText, exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
 import { catchRenderer, labelPasses, passGroup } from './lib/passes.js'
@@ -31,6 +33,7 @@ import { narrowed, previewImage } from './lib/format/image.js'
 import { watchMemory } from './lib/memory.js'
 import { HEATMAP_INSET, formatTrace } from './lib/format/report.js'
 import { formatChromeTrace } from './lib/format/chrome-trace.js'
+import { formatHtml, reportData } from './lib/format/html.js'
 import { acquireGpuLock } from './lib/gpu-lock.js'
 import { COLUMNS, chalk, heading, item, steps } from './lib/format/style.js'
 import { powerMode, startSudo, traceCounters, traceEffects, xctraceAvailable } from './lib/trace.js'
@@ -55,7 +58,7 @@ const FLAGS = [
   [
     'out=file',
     '/tmp/<page>-<date>.trace',
-    'The trace document, for Instruments, and beside it a Chrome trace, as a .json for DevTools, a frame for Xcode, as a .gputrace, the screenshot, as a .png, and the heatmaps of its shaders, where gpudebug profiles them.',
+    'The trace document, for Instruments, and beside it the report as a page, as a .html, a Chrome trace, as a .json for DevTools, a frame for Xcode, as a .gputrace, the screenshot, as a .png, and the heatmaps of its shaders, where gpudebug profiles them.',
   ],
   [
     'gpu-clock',
@@ -230,9 +233,12 @@ const GPUTRACE = OUT.replace(/(\.trace)?$/, '.gputrace')
 const HEATMAPS = OUT.replace(/(\.trace)?$/, '.heatmaps')
 // the recordings' GPU work, for Chrome DevTools' Performance panel
 const CHROME_TRACE = OUT.replace(/(\.trace)?$/, '.json')
+// the report as a page, which works offline: its screenshot and heatmaps inlined
+const HTML = OUT.replace(/(\.trace)?$/, '.html')
 if (existsSync(GPUTRACE)) fail(`${GPUTRACE} already exists`)
 if (existsSync(CHROME_TRACE)) fail(`${CHROME_TRACE} already exists`)
 if (existsSync(HEATMAPS)) fail(`${HEATMAPS} already exists`)
+if (existsSync(HTML)) fail(`${HTML} already exists`)
 // Metal capture stays out of the timed run: the frame is captured in a process of its own
 delete nodeProcess.env.MTL_CAPTURE_ENABLED
 
@@ -359,6 +365,8 @@ const animate = async (ms) => {
 
 let trace = null
 let chromeTrace = null
+// the HTML report's link
+let html = null
 // the frame captured for Xcode
 let gputrace = null
 // the heatmaps of the profiled shaders
@@ -560,6 +568,8 @@ try {
   }
   // the frame captured and replayed as the first recording saved, its shaders timed by the passes they ran in
   let shaders = null
+  // every shader, for the page, where the report lists the costliest
+  let every = null
   let heatmaps = null
   let resources = null
   const { captured, replay, error: unprofiled } = await frameWork
@@ -570,6 +580,7 @@ try {
   if (replay) {
     const profile = profileFrame(replay, { passes: summary.passes, group: passGroup })
     shaders = profile.shaders
+    every = profile.every
     heatmaps = profile.heatmaps
     resources = profile.resources
     notes.push(...profile.notes)
@@ -653,12 +664,46 @@ try {
   const recordings = recordingsNote(summary)
   if (recordings) notes.push(recordings)
   const title = titleOf()
-  end()
   const memory = MEMORY.live()
   const report = { title, frame, fps, clockBound, limits, threads, shaders, heatmaps, memory, resources, notes, warnings }
-  log(formatTrace(summary, report))
   const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
-  trace = `${chalk.cyan(OUT)} ${chalk.dim(`${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}, to open in Instruments`)}`
+  const traceSize = `${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}`
+  // the page's data, its heatmaps at full size, before the report prints, as they take a few seconds
+  let pageData = null
+  try {
+    task('Writing the report as a page')
+    const { renderer } = caught
+    const files = [
+      { name: 'Trace', path: OUT, about: `${traceSize}, to open in Instruments` },
+      chromeTrace && { name: 'Chrome trace', path: CHROME_TRACE, about: 'to open in Chrome DevTools' },
+      gputrace && { name: 'GPU trace', path: GPUTRACE, about: 'to open in Xcode' },
+      maps && { name: 'Heatmaps', path: HEATMAPS, about: "its shaders' heatmaps, as gpudebug saved them" },
+      saved && { name: 'Screenshot', path: SHOT, about: 'the canvas as the recording started' },
+    ].filter(Boolean)
+    const run = {
+      page: PAGE,
+      width: WIDTH,
+      height: HEIGHT,
+      ratio: renderer ? `renderer pixelRatio ${renderer.getPixelRatio()}` : `devicePixelRatio ${PIXEL_RATIO}`,
+      command: ['webgpu-trace', ...args].join(' '),
+      files,
+    }
+    const all = { ...report, shaders: every ?? shaders, work, shot: saved ? SHOT : null, issues }
+    pageData = await reportData(summary, all, run)
+  } catch (thrown) {
+    notes.push(`The report wasn't written as a page: ${thrown.message}`)
+  }
+  end()
+  log(formatTrace(summary, report))
+  trace = `${chalk.cyan(OUT)} ${chalk.dim(`${traceSize}, to open in Instruments`)}`
+  if (pageData) {
+    try {
+      writeFileSync(HTML, formatHtml(pageData))
+      html = chalk.cyan.underline(pathToFileURL(HTML).href)
+    } catch (thrown) {
+      log(item(chalk.yellow('▲'), `The report wasn't written as a page: ${thrown.message}`, { style: chalk.yellow }))
+    }
+  }
 } catch (thrown) {
   // the run's own errors are messages; others are bugs, with their stack
   const [message, ...rest] = (thrown?.constructor === Error ? thrown.message : (thrown.stack ?? String(thrown))).split(
@@ -694,6 +739,8 @@ if (chromeTrace) log(item(chalk.bold('Chrome trace'), chromeTrace))
 if (gputrace) log(item(chalk.bold('GPU trace'), gputrace))
 if (maps) log(item(chalk.bold('Heatmaps'), maps))
 if (shot) log(item(chalk.bold('Screenshot'), shot))
+// the report as a page last, set apart: the one file to open
+if (html) log(`\n  ${chalk.bold('Open the report in a browser')}\n${item(chalk.green.bold('➜'), html)}`)
 log()
 page.close()
 nodeProcess.exit(failed ? 1 : 0)
