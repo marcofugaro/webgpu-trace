@@ -1,4 +1,4 @@
-<h1 align="center"><img src=".github/header.svg" width="900" alt="webgpu-trace"></h1>
+<h1 align="center"><a href="https://marcofugaro.github.io/webgpu-trace/"><img src=".github/header.svg" width="900" alt="webgpu-trace"></a></h1>
 
 ## Requirements
 
