@@ -212,7 +212,9 @@ await renderer.init()
 
 // the GPU's time from timestamp queries; no compute shaders run, so no compute panel
 const timed = renderer.hasFeature('timestamp-query')
-const stats = new Stats({ trackGPU: timed, samplesLog: 10 })
+const stats = new Stats({ trackGPU: timed, samplesLog: 3600 })
+// A 60 FPS first reading starts the FPS graph's scale at 0–60.
+stats.averageFps.logs.push(60)
 document.body.appendChild(stats.dom)
 await stats.init(renderer)
 
@@ -992,7 +994,7 @@ const apply = {
   Bloom: updatePipeline,
   Grass: (on) => (grass.visible = on),
 }
-const gui = new GUI({ title: 'Effects' })
+const gui = new GUI({ title: 'Effects' }).close()
 for (const name of Object.keys(enabled)) gui.add(enabled, name).onChange(apply[name])
 // the field rebuilt with another count of blades; the first blades stay where they were
 const field = { blades: GRASS_BLADES }
