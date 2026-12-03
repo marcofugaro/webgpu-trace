@@ -1,12 +1,10 @@
 <h1 align="center"><img src=".github/header.svg" width="900" alt="webgpu-trace"></h1>
 
-> Profile your WebGPU scenes, with Xcode
-
 ## Requirements
 
 - **macOS** with **Xcode**, for Instruments' `xctrace`. Install it from the [App Store](https://apps.apple.com/app/xcode/id497799835), then open it once to accept its license.
 - **Node.js** 22.15 or newer.
-- For the Shaders and Heatmaps sections: an **M3** chip or later, **macOS 27** and Developer Mode enabled  (`sudo DevToolsSecurity -enable`).
+- For the Shaders and Heatmaps sections: an M3 chip or later, macOS 27 and Developer Mode enabled  (`sudo DevToolsSecurity -enable`).
 
 ## Usage
 
