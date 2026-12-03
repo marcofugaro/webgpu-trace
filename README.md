@@ -18,7 +18,7 @@ npx webgpu-trace index.html
 
 No dev server is needed. It records the page with Instruments and prints the report in your terminal:
 
-![The report webgpu-trace prints in the terminal](.github/screenshot.png)
+<img src=".github/screenshot.png" alt="The report webgpu-trace prints in the terminal">
 
 ### Agent skill
 
@@ -37,6 +37,8 @@ Use webgpu-trace to optimize the performance of index.html
 ### Captures
 
 Each run saves the report as a page, a `.html` with full heatmaps and interactive graphs inside, to open in any browser.
+
+<img width="400" src=".github/report.webp" alt="The report webgpu-trace saves as an HTML page">
 
 Beside it:
 
