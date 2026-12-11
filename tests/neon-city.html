@@ -1,0 +1,2344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neon city</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #07060c;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+          "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+          "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+          "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/dist/lil-gui.esm.min.js",
+          "stats-gl": "https://cdn.jsdelivr.net/npm/stats-gl@4.2.3/dist/main.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <script type="module">
+/**
+ * Neon city: a benchmark scene for webgpu-trace. A rain-slick downtown street at night, seen from a crosswalk in the
+ * middle of the road: mid-rise blocks with lit rooms behind their windows, fire escapes, balconies and air
+ * conditioners, blade signs washing the walls in their colors and shop fronts spilling light onto the first floors,
+ * paper lanterns swaying on sagging wires, slow traffic turning at a crossroads, and office towers under a
+ * light-polluted sky closing the view, a giant screen at its end. About 300 lights, clustered; the near streetlights
+ * cast shadows.
+ * One scene pass writes color, albedo with the share of light the surface emits, view normals, and motion with the
+ * share of light the surface mirrors and its roughness. Screen-space reflections (SSR) mirror the neon in the wet
+ * asphalt and its puddles, screen-space global illumination (SSGI) bleeds the signs' colors onto the walls and shades
+ * the corners, a hooded streetlight's cone glows in the rain (godrays), then temporal anti-aliasing (TRAA), depth of
+ * field, rain, bloom and a lens finish the frame. Everything moves on a clock of frames, 1/60 s each from the first,
+ * so every run shows the same frames.
+ * Shadows switches the near streetlights' spot shadows, and the hero streetlight's in its light; the hero's cube
+ * shadow map still renders, as the godrays march through it. TRAA, which also averages SSGI's noise, the lens and the
+ * traffic always run.
+ * stats-gl shows the frame rate and the CPU's time a frame, and the GPU's where it supports timestamp queries.
+ *
+ *   node webgpu-trace.js tests/neon-city.html
+ *   node webgpu-trace.js tests/neon-city.html --toggle=SSR,SSGI
+ *
+ * The effects exported below are what webgpu-trace costs by default; the GUI switches them too.
+ */
+import * as THREE from 'three/webgpu'
+import {
+  abs,
+  atan,
+  attribute,
+  cameraFar,
+  cameraNear,
+  cameraPosition,
+  cameraViewMatrix,
+  color,
+  convertToTexture,
+  cos,
+  diffuseColor,
+  emissive,
+  exp,
+  float,
+  floor,
+  fog,
+  Fn,
+  fract,
+  fwidth,
+  getViewPosition,
+  hash,
+  Loop,
+  luminance,
+  max,
+  metalness,
+  min,
+  mix,
+  mrt,
+  mx_fractal_noise_float,
+  mx_noise_float,
+  normalGeometry,
+  normalView,
+  normalViewGeometry,
+  output,
+  pass,
+  perspectiveDepthToViewZ,
+  positionGeometry,
+  positionLocal,
+  positionView,
+  positionWorld,
+  positionWorldDirection,
+  rand,
+  reflect,
+  roughness,
+  screenSize,
+  screenUV,
+  select,
+  sin,
+  smoothstep,
+  step,
+  uint,
+  uniform,
+  uniformArray,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+  velocity,
+  vertexColor,
+} from 'three/tsl'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js'
+import { ssr } from 'three/addons/tsl/display/SSRNode.js'
+import { ssgi } from 'three/addons/tsl/display/SSGINode.js'
+import { traa } from 'three/addons/tsl/display/TRAANode.js'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { godrays } from 'three/addons/tsl/display/GodraysNode.js'
+import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js'
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js'
+import { chromaticAberration } from 'three/addons/tsl/display/ChromaticAberrationNode.js'
+import GUI from 'lil-gui'
+import Stats from 'stats-gl'
+
+const ROAD = 6.5 // the main street's half-width, curb to curb
+const WALK = 10.5 // the facades' distance from its axis
+const CURB = 0.15 // the sidewalks' height
+const SHOP = 4.2 // the shop floor's height; the upper floors start above it
+const CROSS = -34 // the cross street's axis
+const CROSS_HALF = 5 // its half-width, curb to curb
+const ALLEY = -150 // an alley's axis
+const END = -330 // the axis of the street closing the view
+const LANE = 3.25 // the lanes' distance from the axis
+const FOCUS = 50 // the depth of field's focus, in meters: between the crossroads and the gate
+const RAIN_DROPS = 200_000
+
+/** A seeded random generator in [0, 1) (mulberry32), so every run draws the same city. */
+function random(seed) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// one of `items`, drawn with `next`
+const pick = (items, next) => items[Math.floor(next() * items.length)]
+
+// the frame clock, in seconds: frames since the first, 60 to the second
+const clock = uniform(0)
+
+/* ── Shader helpers ── */
+
+/** A hash in [0, 1) of two non-negative whole numbers and a channel. */
+const rnd = (a, b, k = 0) =>
+  hash(
+    uint(a)
+      .mul(uint(73856093))
+      .bitXor(uint(b).mul(uint(19349663)))
+      .add(uint(k * 83492791)),
+  )
+
+// 1 within `half` of the center line of a distance field `d`, smoothed over a pixel.
+const band = (d, half) => {
+  const aa = fwidth(d).mul(0.75).max(1e-4)
+  return smoothstep(aa.negate(), aa, float(half).sub(d))
+}
+
+// 1 within `half` of a line `d` away, softened over `blur` meters, so lines thinner than a pixel fade.
+const lineMask = (d, half, blur) => smoothstep(float(half).sub(blur), float(half).add(blur), d).oneMinus()
+
+// A surface's view-space normal bumped by a height in meters, from how the height and the surface change across the
+// screen.
+const bump = Fn(([height]) => {
+  const [dx, dy] = [positionView.dFdx(), positionView.dFdy()]
+  const normal = normalViewGeometry.normalize()
+  const [r1, r2] = [dy.cross(normal), normal.cross(dx)]
+  const det = dx.dot(r1)
+  const slope = r1.mul(height.dFdx()).add(r2.mul(height.dFdy()))
+  return det.abs().max(1e-9).mul(normal).sub(det.sign().mul(slope)).normalize()
+})
+
+// A world-space direction in view space.
+const toView = (direction) => cameraViewMatrix.mul(vec4(direction, 0)).xyz.normalize()
+
+// The share of light a surface mirrors toward the camera: `f0` head-on, more at grazing angles (Schlick).
+const fresnel = (f0, normal) => {
+  const facing = normal.dot(cameraPosition.sub(positionWorld).normalize()).clamp()
+  return facing.oneMinus().pow(5).mul(1 - f0).add(f0)
+}
+
+/** The value of the first `[edge, value]` step whose edge `x` lies below, or `last`. */
+const ladder = (x, steps, last) =>
+  steps.reduceRight((rest, [edge, value]) => select(x.lessThan(edge), value, rest), last)
+
+/**
+ * 1 on the strokes of a made-up glyph: up to five horizontal and five vertical strokes on a 5 × 5 grid across its
+ * cell, glowing like tubes. `q` is in [0, 1]² across the cell, `id` a whole number.
+ */
+const glyph = Fn(([q, id]) => {
+  const g = q.sub(0.14).div(0.72)
+  const inside = step(0, g.x).mul(step(g.x, 1)).mul(step(0, g.y)).mul(step(g.y, 1))
+  const s = g.clamp(0, 0.999).mul(5)
+  const i = floor(s)
+  const f = fract(s)
+  const from = floor(rnd(id, i.y, 2).mul(3))
+  const to = from.add(1).add(floor(rnd(id, i.y, 3).mul(float(4).sub(from))))
+  const across = step(rnd(id, i.y, 1), 0.45).mul(step(from, i.x)).mul(step(i.x, to))
+  const top = floor(rnd(id, i.x.add(5), 5).mul(3))
+  const bottom = top.add(1).add(floor(rnd(id, i.x.add(5), 6).mul(float(4).sub(top))))
+  const down = step(rnd(id, i.x.add(5), 4), 0.4).mul(step(top, i.y)).mul(step(i.y, bottom))
+  const tube = (d) => smoothstep(0.3, 0.1, d)
+  return max(across.mul(tube(abs(f.y.sub(0.5)))), down.mul(tube(abs(f.x.sub(0.5))))).mul(inside)
+})
+
+// The share of light the surface being drawn mirrors, for SSR: its material's own, or its metalness.
+const mirror = Fn((builder) => builder.material?.userData.mirror ?? metalness)
+
+// The share of the light leaving the surface being drawn that it emits; SSGI's occlusion leaves that share alone.
+const glowShare = Fn((builder) =>
+  builder.material?.emissiveNode ? luminance(emissive).div(luminance(output.rgb).max(1e-4)).clamp() : float(0),
+)
+
+/* ── Geometry helpers ── */
+
+/** Sets constant attributes on every vertex of `geometry`: a name to its values. */
+function tag(geometry, attributes) {
+  const count = geometry.attributes.position.count
+  for (const [name, values] of Object.entries(attributes)) {
+    const array = new Float32Array(count * values.length)
+    for (let i = 0; i < count; i++) array.set(values, i * values.length)
+    geometry.setAttribute(name, new THREE.BufferAttribute(array, values.length))
+  }
+  return geometry
+}
+
+/** Geometries to merge into one, each tagged with the batch's attributes, its own values over the defaults. */
+class Batch {
+  constructor(defaults, keep = []) {
+    this.defaults = defaults
+    this.keep = ['position', 'normal', ...keep]
+    this.parts = []
+  }
+
+  add(geometry, attributes = {}) {
+    for (const name of Object.keys(geometry.attributes)) {
+      if (!this.keep.includes(name)) geometry.deleteAttribute(name)
+    }
+    this.parts.push(tag(geometry, { ...this.defaults, ...attributes }))
+    return geometry
+  }
+
+  merge() {
+    const geometry = mergeGeometries(this.parts)
+    for (const part of this.parts) part.dispose()
+    this.parts = []
+    return geometry
+  }
+}
+
+// A box w × h × d with its bottom's center at (x, y, z).
+const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)
+
+// A cylinder of radius r and height h, `segments` around, its bottom's center at (x, y, z).
+const cylinder = (r, h, x, y, z, segments = 8, top = r) =>
+  new THREE.CylinderGeometry(top, r, h, segments, 1).translate(x, y + h / 2, z)
+
+// A wire sagging by `sag` between a and b.
+function wire(a, b, sag, radius = 0.018) {
+  const points = []
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12
+    points.push(new THREE.Vector3().lerpVectors(a, b, t).setY(a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t)))
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 16, radius, 3)
+}
+
+const linear = (hex, scale = 1) => new THREE.Color(hex).multiplyScalar(scale).toArray()
+
+/* ── Renderer, camera and light ── */
+
+const renderer = new THREE.WebGPURenderer({ antialias: false })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.1
+renderer.shadowMap.enabled = true
+// the many small lights are culled per cluster of the view; the ones casting shadows are shaded as usual
+renderer.lighting = new ClusteredLighting(512)
+document.body.appendChild(renderer.domElement)
+await renderer.init()
+
+// the GPU's time from timestamp queries; the clustered lighting runs a compute pass a frame, so a compute panel too
+const timed = renderer.hasFeature('timestamp-query')
+const stats = new Stats({ trackGPU: timed, trackCPT: timed, samplesLog: 3600 })
+// A 60 FPS first reading starts the FPS graph's scale at 0–60.
+stats.averageFps.logs.push(60)
+document.body.appendChild(stats.dom)
+await stats.init(renderer)
+
+/**
+ * The city's light glowing in the sky toward a world direction: warm magenta at the horizon, purple above it, fading
+ * to a dark zenith. Haze and the mirrored sky take this; the background adds the clouds.
+ */
+const skyGlow = Fn(([direction]) => {
+  const up = direction.y.max(0)
+  const low = vec3(0.26, 0.075, 0.13).mul(exp(up.mul(-9)))
+  const high = vec3(0.06, 0.025, 0.075).mul(exp(up.mul(-3)))
+  return low.add(high).add(vec3(0.008, 0.007, 0.016))
+})
+
+/** The night sky toward a world direction: low cloud drifting, lit from below by the city. */
+const skyColor = Fn(([direction]) => {
+  const deck = direction.xz.div(direction.y.max(0.04)).mul(0.35)
+  const cloud = mx_fractal_noise_float(vec3(deck.add(vec2(clock.mul(0.012), clock.mul(0.004))), clock.mul(0.01)), 4)
+  return skyGlow(direction).mul(smoothstep(-0.35, 0.55, cloud).mul(0.75).add(0.6))
+})
+
+const scene = new THREE.Scene()
+scene.backgroundNode = skyColor(positionWorldDirection)
+// haze lit by the city: thickening with distance, thinner higher up, the color of the sky behind it, so each block
+// farther off reads lighter
+scene.fogNode = Fn(() => {
+  const toward = positionWorld.sub(cameraPosition)
+  const distance = toward.length()
+  const thin = exp(positionWorld.y.max(0).mul(-0.012)).mul(0.35).add(0.45)
+  return fog(skyGlow(toward.div(distance)).mul(0.85), exp(distance.mul(-0.0055)).oneMinus().mul(thin))
+})()
+
+// standing in the middle of the road, a little right of the center line, looking down the street
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 1500)
+camera.position.set(1.2, 1.65, 6)
+camera.lookAt(-0.3, 7.5, -120)
+
+// the glowing sky lights the walls from above, the wet street from below
+scene.add(new THREE.HemisphereLight('#7a4a86', '#2a1a22', 0.75))
+
+/* ── The street ── */
+
+// manholes on the road: x, z
+const MANHOLES = [
+  [-2.3, -6],
+  [2.6, -58],
+  [-1.2, -92],
+]
+
+/** Wet ground: asphalt with puddles, painted lines and crossings, tiled sidewalks with curbs; rain rings the water. */
+function createStreetMaterial(rain) {
+  const material = new THREE.MeshStandardNodeMaterial()
+  material.name = 'Street'
+  const p = positionWorld.xz
+  const [x, z] = [p.x, p.y]
+  const top = step(0.5, normalGeometry.y)
+  const walk = step(CURB * 0.5, positionWorld.y)
+  const road = top.mul(walk.oneMinus())
+
+  // patches of wear and fine grain
+  const patch = mx_fractal_noise_float(vec3(p.mul(0.09), 3.1), 3).mul(0.5).add(0.5)
+  const grain = mx_noise_float(vec3(p.mul(6.5), 0.7)).mul(0.5).add(0.5)
+  // water gathers in hollows, along the gutters, and in the sidewalks' sunken tiles
+  const hollow = mx_fractal_noise_float(vec3(p.mul(0.16), 7.7), 3)
+  const nearCross = smoothstep(CROSS_HALF + 3, CROSS_HALF + 6, abs(z.sub(CROSS)))
+  const gutter = smoothstep(4.4, ROAD - 0.1, abs(x)).mul(nearCross).mul(0.25)
+  const tile = floor(p.div(0.6)).add(4096)
+  const sunk = step(0.93, rnd(tile.x, tile.y, 4)).mul(walk)
+  const water = smoothstep(0.08, 0.22, hollow.add(gutter).add(sunk.mul(0.6)).sub(walk.mul(0.22))).mul(top)
+
+  // paint: dashed center line, edge lines, zebra crossings on both sides of the crossroads, and across the side street
+  const open = step(16, abs(z.sub(CROSS))).mul(step(2.5, abs(z.add(1.5))))
+  const dashes = band(abs(x), 0.07).mul(step(fract(z.div(9)), 0.5))
+  const edges = band(abs(abs(x).sub(ROAD - 0.45)), 0.07)
+  const zebra = band(abs(fract(x.add(0.25)).sub(0.5)), 0.24).mul(step(abs(x), ROAD - 0.6))
+  const crossings = max(max(step(abs(z.add(20)), 2), step(abs(z.add(48)), 2)), step(abs(z.add(1.5)), 2)).mul(zebra)
+  const sideZebra = band(abs(fract(z.add(0.25)).sub(0.5)), 0.24).mul(step(abs(z.sub(CROSS)), CROSS_HALF - 0.6))
+  const sideCrossings = step(abs(abs(x).sub(9.5)), 2).mul(sideZebra)
+  const stopLine = band(abs(z.add(51)), 0.2).mul(step(x, 0)).mul(step(abs(x), ROAD - 0.6))
+  const lines = max(max(dashes, edges).mul(open), max(max(crossings, sideCrossings), stopLine))
+  const worn = smoothstep(-0.45, 0.1, mx_noise_float(vec3(p.mul(1.3), 2.2)))
+  const paint = lines.mul(worn).mul(road).clamp(0, 1)
+
+  // iron manholes
+  let iron = float(0)
+  for (const [mx, mz] of MANHOLES) iron = max(iron, band(p.distance(vec2(mx, mz)), 0.34))
+  iron = iron.mul(road)
+
+  // sidewalk tiles with dark joints, and concrete curbs
+  const joint = max(band(abs(fract(p.x.div(0.6)).sub(0.5)), 0.47), band(abs(fract(p.y.div(0.6)).sub(0.5)), 0.47))
+  const tileShade = rnd(tile.x, tile.y, 1).mul(0.08).add(0.17)
+  const curbEdge = step(abs(x), ROAD + 0.3).mul(step(ROAD - 0.05, abs(x))).mul(walk)
+  const sidewalk = mix(vec3(tileShade.mul(1.05), tileShade, tileShade.mul(0.95)), vec3(0.05), joint.oneMinus())
+  const concrete = vec3(0.22, 0.215, 0.2)
+
+  const asphalt = vec3(0.04, 0.042, 0.047).mul(patch.mul(0.6).add(0.7)).mul(grain.mul(0.25).add(0.88))
+  let albedo = mix(asphalt, vec3(0.62, 0.6, 0.55), paint)
+  albedo = mix(albedo, vec3(0.035, 0.034, 0.033), iron)
+  albedo = mix(albedo, sidewalk, walk.mul(top))
+  albedo = mix(albedo, concrete, max(top.oneMinus(), curbEdge))
+  // wet: darker, and darkest under standing water
+  material.colorNode = albedo.mul(mix(mix(0.7, 0.85, max(walk, paint)), 0.3, water))
+
+  const dryRough = mix(float(0.46).sub(patch.mul(0.14)).add(grain.mul(0.08)), float(0.5), max(paint, walk))
+  const rough = mix(dryRough, float(0.035), water)
+  material.roughnessNode = rough
+  material.metalnessNode = float(0)
+
+  // rings spreading where drops land, in offset grids, each ring dying out before it reaches its cell's edge; strongest
+  // in the water and fading with distance
+  const ripples = Fn(() => {
+    const slope = vec2(0).toVar()
+    for (const [size, shift, k] of [
+      [0.55, 0, 0],
+      [0.55, 0.37, 1],
+      [0.8, 0.71, 2],
+    ]) {
+      const q = p.div(size).add(shift)
+      const cell = floor(q).add(4096)
+      const center = vec2(rnd(cell.x, cell.y, k * 3 + 1), rnd(cell.x, cell.y, k * 3 + 2)).mul(0.3).add(0.35)
+      const period = rnd(cell.x, cell.y, k * 3 + 3).mul(0.8).add(0.6)
+      const age = fract(clock.div(period).add(rnd(cell.y, cell.x, k)))
+      const d = fract(q).sub(center).mul(size)
+      const r = d.length().max(1e-4)
+      const front = r.sub(age.mul(size * 0.2))
+      const envelope = exp(front.mul(front).mul(-1400))
+      const amplitude = age.oneMinus().pow(2).mul(0.01)
+      const wave = front.mul(-2800).mul(cos(front.mul(120))).sub(sin(front.mul(120)).mul(120))
+      const dh = amplitude.mul(envelope).mul(wave).mul(smoothstep(size * 0.34, size * 0.26, r))
+      slope.addAssign(d.div(r).mul(dh))
+    }
+    return slope
+  })()
+  const near = smoothstep(32, 9, positionWorld.distance(cameraPosition))
+  const splash = ripples.mul(rain).mul(near).mul(mix(0.25, 1, water))
+  // the asphalt's bumps, which smear the reflections down the street; none on the water
+  const micro = vec2(mx_noise_float(vec3(p.mul(3.1), 1.3)), mx_noise_float(vec3(p.mul(3.1), 5.9)))
+    .mul(vec2(0.015, 0.03))
+    .mul(water.oneMinus())
+    .mul(road)
+  const slope = splash.add(micro)
+  const worldNormal = mix(normalGeometry, vec3(slope.x.negate(), 1, slope.y.negate()).normalize(), top)
+  material.normalNode = toView(worldNormal)
+
+  // the share SSR mirrors, more at grazing angles: puddles most, then wet asphalt and paving, curbs and iron less
+  const wetness = mix(mix(0.75, 0.45, walk), 1, water).mul(mix(1, 0.45, max(paint, iron))).mul(top)
+  const mirrored = wetness.mul(fresnel(0.05, worldNormal)).mul(1.25).clamp()
+  material.userData.mirror = mirrored
+  return material
+}
+
+/** The roads, sidewalks and curbs. */
+function createStreet(rain) {
+  const ground = new Batch({})
+  ground.add(new THREE.PlaneGeometry(900, 640).rotateX(-Math.PI / 2).translate(0, 0, -220))
+  const slab = (x0, x1, z0, z1) =>
+    ground.add(box(Math.abs(x1 - x0), CURB, Math.abs(z1 - z0), (x0 + x1) / 2, 0, (z0 + z1) / 2))
+  for (const side of [-1, 1]) {
+    // along the main street, broken by the crossroads
+    slab(side * ROAD, side * (WALK + 2), 60, CROSS + CROSS_HALF)
+    slab(side * ROAD, side * (WALK + 2), CROSS - CROSS_HALF, END + 5)
+    // along the cross street, both sides
+    for (const edge of [CROSS + CROSS_HALF, CROSS - CROSS_HALF]) {
+      const z1 = edge + Math.sign(edge - CROSS) * 4
+      slab(side * (WALK + 2), side * 400, edge, z1)
+    }
+    // along the street closing the view
+    slab(side * ROAD, side * 400, END + 5, END + 9)
+  }
+  slab(-400, 400, END - 5, END - 9)
+  const street = new THREE.Mesh(ground.merge(), createStreetMaterial(rain))
+  street.name = 'Street'
+  street.receiveShadow = true
+  return street
+}
+
+/* ── The buildings ── */
+
+// wall colors, darkened for the night
+const WALLS = ['#5d5a57', '#4a4e55', '#5b3a30', '#7a7266', '#8d8a83', '#3a3c42', '#46544f', '#6b5a4c', '#6a6f78']
+// neon and sign colors
+const NEON = ['#ff2a8a', '#18e0ff', '#ffb020', '#3dff7a', '#9a4dff', '#ff3030', '#ff6a1a', '#f4f0ff']
+const AWNINGS = ['#7a1f1f', '#1f5a3a', '#23395e', '#202020', '#6a4a1a', '#5a1f4a']
+const SHOP_LIGHT = ['#ffd6a0', '#fff1dc', '#d8ecff', '#ffe2b8', '#ffc4e8', '#c8fff0']
+// the towers' glass, and the colors of their lit crowns
+const GLASS = [
+  [0.05, 0.07, 0.08],
+  [0.07, 0.075, 0.085],
+  [0.08, 0.06, 0.045],
+  [0.04, 0.045, 0.06],
+]
+const CROWNS = ['#18e0ff', '#ff2a8a', '#f4f0ff', '#ffb020']
+
+/**
+ * Facades with procedural windows: per building its seed, floor height, window width and share of lit windows; the
+ * facade's start and length along z and along x; its style (punched, ribbon or curtain wall) and roof height. Behind
+ * each window the view ray is traced into a room lit by a lamp; some windows have curtains or blinds, and someone
+ * stands in a few rooms.
+ */
+function createFacadeMaterial() {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 })
+  material.name = 'Facades'
+  const facade = attribute('facade', 'vec4')
+  const span = attribute('span', 'vec4')
+  const shape = attribute('shape', 'vec2')
+  const [seed, floorHeight, windowWidth, litShare] = [facade.x, facade.y, facade.z, facade.w]
+  const style = shape.x
+  const n = normalGeometry
+  const alongZ = abs(n.x).greaterThan(0.5)
+  const u = select(alongZ, positionWorld.z.sub(span.x), positionWorld.x.sub(span.z))
+  const length = select(alongZ, span.y, span.w)
+  const columns = max(1, floor(length.div(windowWidth)))
+  const cellWidth = length.div(columns)
+  const cu = u.div(cellWidth)
+  const column = floor(cu).clamp(0, 255)
+  const fx = fract(cu)
+  const above = positionWorld.y.sub(SHOP)
+  const cv = above.div(floorHeight)
+  const row = floor(cv).clamp(0, 255)
+  const fy = fract(cv)
+  const wall = step(abs(n.y), 0.5)
+  const upper = step(0.3, above).mul(step(positionWorld.y, shape.y.sub(1.2))).mul(wall)
+
+  // the window's half width, sill and head as fractions of its cell and floor, by style
+  const byStyle = (punched, ribbon, curtain) =>
+    select(style.lessThan(0.5), punched, select(style.lessThan(1.5), ribbon, curtain))
+  const halfWidth = byStyle(0.28, 0.47, 0.465)
+  const sill = byStyle(0.3, 0.34, 0.08)
+  const head = byStyle(0.84, 0.8, 0.93)
+  const inside = min(halfWidth.sub(abs(fx.sub(0.5))).mul(cellWidth), min(fy.sub(sill), head.sub(fy)).mul(floorHeight))
+  const aa = fwidth(inside).max(1e-4)
+  const pane = smoothstep(aa.negate(), aa, inside).mul(upper)
+
+  // who's home: each room lit or not, by a warm, paper-white, cool or tinted lamp, or the blue flicker of a TV
+  const cell = row.mul(256).add(column)
+  const lit = step(rnd(seed, cell, 0), litShare)
+  const tint = ladder(
+    rnd(seed, cell, 1),
+    [
+      [0.42, vec3(1, 0.62, 0.32)],
+      [0.72, vec3(1, 0.86, 0.66)],
+      [0.9, vec3(0.6, 0.8, 1)],
+      [0.95, vec3(0.95, 0.4, 1)],
+    ],
+    vec3(0.4, 1, 0.85),
+  )
+  const level = rnd(seed, cell, 2).mul(0.45).add(0.2)
+  const watching = rnd(seed, cell, 3).greaterThan(0.97)
+  const flicker = sin(clock.mul(9).add(seed)).mul(0.3).add(0.7).mul(sin(clock.mul(2.3).add(cell)).mul(0.2).add(0.8))
+  const lamp = select(watching, vec3(0.45, 0.6, 1.1).mul(flicker), tint).mul(level)
+
+  // the room behind: the view ray traced from the glass to the back wall, a side wall, the ceiling or the floor, in
+  // meters across the cell, up the floor and into the building
+  const ray = positionWorld.sub(cameraPosition).normalize()
+  const away = (d) => select(d.greaterThanEqual(0), d.max(1e-4), d.min(-1e-4))
+  const du = away(ray.dot(select(alongZ, vec3(0, 0, 1), vec3(1, 0, 0))))
+  const dv = away(ray.y)
+  const dw = ray.dot(n).negate().max(0.05)
+  const depth = rnd(seed, cell, 4).mul(2.5).add(2.5)
+  const [pu, pv] = [fx.mul(cellWidth), fy.mul(floorHeight)]
+  const toSide = select(du.greaterThan(0), cellWidth.sub(pu), pu.negate()).div(du)
+  const toLevel = select(dv.greaterThan(0), floorHeight.sub(pv), pv.negate()).div(dv)
+  const toBack = depth.div(dw)
+  const reach = min(toBack, min(toSide, toLevel))
+  const hit = vec3(pu.add(du.mul(reach)), pv.add(dv.mul(reach)), dw.mul(reach))
+  const onBack = toBack.lessThanEqual(min(toSide, toLevel))
+  const onSide = toSide.lessThan(toLevel).and(onBack.not())
+  const paint = ladder(
+    rnd(seed, cell, 5),
+    [
+      [0.4, vec3(0.8, 0.72, 0.6)],
+      [0.65, vec3(0.58, 0.66, 0.7)],
+      [0.85, vec3(0.75, 0.58, 0.52)],
+    ],
+    vec3(0.55, 0.65, 0.55),
+  )
+  const ceilingOrFloor = select(dv.greaterThan(0), vec3(0.9), vec3(0.2, 0.13, 0.08))
+  const surface = select(onBack, paint, select(onSide, paint.mul(0.75), ceilingOrFloor))
+  const fromLamp = hit.sub(vec3(cellWidth.mul(0.5), floorHeight.sub(0.3), depth.mul(0.45)))
+  const lampLight = float(1.5).div(fromLamp.dot(fromLamp).mul(0.8).add(0.6))
+  // someone standing in a few rooms, dark against the lamp
+  const toFigure = rnd(seed, cell, 7).mul(1.5).add(0.8).div(dw)
+  const figureU = pu.add(du.mul(toFigure)).sub(cellWidth.mul(rnd(seed, cell, 8).mul(0.5).add(0.25)))
+  const figureV = pv.add(dv.mul(toFigure))
+  const skull = vec2(figureU, figureV.sub(1.62)).length().lessThan(0.11)
+  const torso = abs(figureU).lessThan(figureV.mul(0.04).add(0.16)).and(figureV.lessThan(1.45))
+  const standing = rnd(seed, cell, 6).lessThan(0.08).and(toFigure.lessThan(reach)).and(skull.or(torso))
+  const room = surface.mul(lampLight).mul(lamp).mul(select(standing, float(0.06), float(1)))
+
+  // at the glass: curtains half drawn in some, blinds part way down in others, the lamp shining through them
+  const wx = fx.sub(0.5).div(halfWidth).mul(0.5).add(0.5)
+  const wy = fy.sub(sill).div(head.sub(sill)).clamp(0, 1)
+  const dressing = rnd(seed, cell, 9)
+  const parted = rnd(seed, cell, 10).mul(0.3)
+  const curtain = select(dressing.lessThan(0.3), step(parted, abs(wx.sub(0.5))), float(0))
+  const fabric = ladder(
+    rnd(seed, cell, 11),
+    [
+      [0.3, vec3(0.9, 0.3, 0.15)],
+      [0.6, vec3(1, 0.85, 0.6)],
+      [0.8, vec3(0.3, 0.7, 0.6)],
+    ],
+    vec3(0.85, 0.35, 0.55),
+  )
+  const folds = sin(wx.mul(40).add(seed)).mul(0.2).add(0.8)
+  const drop = rnd(seed, cell, 12).mul(0.7).add(0.3)
+  const blind = select(dressing.greaterThan(0.3).and(dressing.lessThan(0.55)), step(drop.oneMinus(), wy), float(0))
+  const slats = smoothstep(0.35, 0.6, fract(fy.mul(floorHeight).div(0.06)))
+  const dark = vec3(0.006, 0.007, 0.01)
+  const behind = mix(dark, room, lit)
+  const throughCurtain = lamp.mul(fabric).mul(folds).mul(lit.mul(0.35)).add(fabric.mul(0.004))
+  const throughBlind = lamp.mul(mix(0.08, 0.5, slats)).mul(lit).add(dark)
+  const glass = mix(mix(behind, throughCurtain, curtain), throughBlind, blind)
+
+  // grimy walls, darker piers between the shops, dark glass, dark roofs
+  const grime = mx_noise_float(positionWorld.mul(vec3(0.35, 0.12, 0.35))).mul(0.18).add(0.92)
+  const streaks = mx_noise_float(positionWorld.mul(vec3(2.2, 0.08, 2.2))).mul(0.08).add(1)
+  const base = vertexColor().mul(grime).mul(streaks).mul(select(above.lessThan(0.3), 0.55, 1))
+  const roof = vec3(0.04, 0.04, 0.045)
+  material.colorNode = mix(mix(roof, base, wall), vec3(0.012, 0.014, 0.018), pane)
+  material.roughnessNode = mix(0.85, 0.12, pane)
+  material.emissiveNode = glass.mul(pane)
+  material.normalNode = bump(pane.mul(-0.12))
+  return material
+}
+
+/**
+ * Office towers: curtain walls of dark glass between mullions, opaque spandrels at the slabs, offices lit floor by
+ * floor with a few dark zones and desks, the rest of the glass mirroring the glowing sky, and on some a lit crown.
+ */
+function createTowerMaterial() {
+  const material = new THREE.MeshStandardNodeMaterial()
+  material.name = 'Towers'
+  const tower = attribute('tower', 'vec4') // seed, storey, bay, share of floors lit
+  const corner = attribute('corner', 'vec4') // the grid's corner on x and z, the roof's height, the crown's color
+  const [seed, storey, bay, litShare] = [tower.x, tower.y, tower.z, tower.w]
+  const n = normalGeometry
+  const roof = n.y.greaterThan(0.5)
+  const u = select(abs(n.x).greaterThan(0.5), positionWorld.z.sub(corner.y), positionWorld.x.sub(corner.x))
+  const v = positionWorld.y
+  // meters a pixel spans across the wall
+  const blur = fwidth(u).add(fwidth(v)).mul(0.5).max(1e-4)
+  const cu = floor(u.div(bay))
+  const fu = u.sub(cu.mul(bay))
+  const cv = floor(v.div(storey))
+  const fv = v.sub(cv.mul(storey))
+  const mullion = max(lineMask(min(fu, bay.sub(fu)), 0.16, blur), lineMask(min(fv, storey.sub(fv)), 0.1, blur))
+  const spandrel = smoothstep(blur.negate(), blur, float(1.05).sub(fv))
+  const vision = mullion.oneMinus().mul(spandrel.oneMinus())
+  const [column, level] = [cu.add(4096), cv.add(4096)]
+  const lit = step(rnd(seed, level, 1), litShare.add(0.25))
+    .mul(step(0.4, rnd(seed.add(level.mul(7)), floor(column.div(3)), 2)))
+    .mul(step(0.25, rnd(level, column.add(seed.mul(97)), 3)))
+  const warm = step(0.5, rnd(seed, 1, 4))
+  const office = mix(vec3(0.72, 0.84, 1), vec3(1, 0.8, 0.56), warm)
+    .mul(rnd(seed, level, 5).mul(0.22).add(0.26))
+    .mul(smoothstep(0.95, storey.sub(0.2), fv).mul(0.6).add(0.5))
+  // the dark glass mirrors the glowing sky, most at grazing angles
+  const ray = positionWorld.sub(cameraPosition).normalize()
+  const sheen = skyGlow(reflect(ray, n)).mul(ray.dot(n).add(1).clamp().pow(5).mul(0.9).add(0.1))
+  const crowned = corner.w.greaterThan(0.5)
+  const crown = step(corner.z.sub(1.5), v).mul(step(v, corner.z.sub(0.8))).mul(select(crowned, float(1), float(0)))
+  const crownTint = ladder(
+    corner.w,
+    CROWNS.slice(0, 3).map((hex, i) => [i + 1.5, vec3(...linear(hex))]),
+    vec3(...linear(CROWNS[3])),
+  )
+  material.colorNode = select(
+    roof,
+    vec3(0.03),
+    mix(mix(vertexColor(), vec3(0.035), spandrel), vec3(0.16, 0.17, 0.18), mullion),
+  )
+  material.roughnessNode = select(roof, float(0.9), mix(float(0.12), float(0.5), max(spandrel, mullion)))
+  material.metalnessNode = float(0)
+  material.emissiveNode = select(
+    roof,
+    vec3(0),
+    mix(sheen, office, lit).mul(vision).add(crownTint.mul(crown).mul(2.5)),
+  )
+  return material
+}
+
+/** Shop windows: their interiors lit and shelved behind mullions, or closed behind a shutter. */
+function createShopMaterial() {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.15 })
+  material.name = 'Shops'
+  const shop = attribute('shop', 'vec4') // seed, open, width, height
+  // the large faces; the thin edges are too narrow to see
+  const front = step(abs(normalGeometry.y), 0.5)
+  const p = uv().mul(shop.zw)
+  const panes = max(1, floor(shop.z.div(1.4)))
+  const mullion = band(abs(fract(p.x.div(shop.z.div(panes))).sub(0.5)).mul(shop.z.div(panes)), 0.04)
+  const frame = max(
+    mullion.oneMinus(),
+    max(band(abs(p.y.sub(2.15)), 0.05), max(step(p.y, 0.08), step(shop.w.sub(0.08), p.y))),
+  )
+  // shelves of goods in many colors, brighter toward the ceiling lights
+  const shelf = band(abs(fract(p.y.div(0.5)).sub(0.5)), 0.1).mul(step(p.y, 1.9))
+  const goods = floor(p.mul(vec2(4, 2))).add(4096)
+  const ware = vec3(rnd(goods.x, goods.y, 1), rnd(goods.x, goods.y, 2), rnd(goods.x, goods.y, 3)).mul(0.5).add(0.5)
+  const interior = mix(vec3(1), ware, shelf.mul(0.7).mul(step(p.y, 1.9))).mul(mix(0.6, 1.25, p.y.div(shop.w)))
+  const open = shop.y
+  const glow = vertexColor().mul(interior).mul(frame.oneMinus()).mul(open).mul(front)
+  // a corrugated shutter
+  const grooves = band(abs(fract(p.y.div(0.11)).sub(0.5)), 0.12)
+  const shutter = vec3(0.2, 0.21, 0.22).mul(mix(1, 0.55, grooves))
+  const face = select(open.greaterThan(0.5), mix(vec3(0.01), vec3(0.08), frame), shutter)
+  material.colorNode = face.mul(front).add(front.oneMinus().mul(0.04))
+  material.roughnessNode = select(open.greaterThan(0.5), mix(0.08, 0.5, frame), float(0.45))
+  material.metalnessNode = select(open.greaterThan(0.5), float(0), float(0.6))
+  material.emissiveNode = glow
+  return material
+}
+
+/**
+ * Signs: neon tubes on dark panels, backlit boxes with dark lettering, animated screens and vending machines. Their
+ * display faces carry a grid of made-up glyphs; some signs flicker, a few have chasing bulbs.
+ */
+function createSignMaterial() {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.4 })
+  material.name = 'Signs'
+  const sign = attribute('sign', 'vec3') // seed, style, a draw for flicker and chasing bulbs
+  const face = attribute('face', 'vec3') // display, width, height
+  const [seed, style] = [sign.x, sign.y]
+  const display = face.x
+  const size = face.yz
+  const p = uv().mul(size)
+  const tint = vertexColor()
+  const second = attribute('accent', 'vec3')
+
+  // the glyphs: one column on tall signs, one row on wide ones, centered with a margin
+  const margin = 0.16
+  const inner = size.sub(margin * 2)
+  const cellSize = min(inner.x, inner.y).mul(select(style.greaterThan(1.5), 0.42, 1))
+  const counts = max(vec2(1), floor(inner.div(cellSize)))
+  const start = size.sub(counts.mul(cellSize)).mul(0.5)
+  const scroll = select(style.greaterThan(1.5).and(style.lessThan(2.5)), floor(clock.mul(1.6)), float(0))
+  const q = p.sub(start).div(cellSize)
+  const cell = floor(q)
+  const inGrid = step(0, q.x).mul(step(q.x, counts.x)).mul(step(0, q.y)).mul(step(q.y, counts.y))
+  const id = seed.mul(64).add(cell.y.add(scroll).mul(8)).add(cell.x).add(4096)
+  const strokes = glyph(fract(q), id).mul(inGrid)
+
+  // a neon tube just inside the edge, its bulbs chasing on some signs
+  const edge = min(min(p.x, size.x.sub(p.x)), min(p.y, size.y.sub(p.y)))
+  const border = band(abs(edge.sub(0.07)), 0.025)
+  const perimeter = select(abs(p.x.sub(size.x.mul(0.5))).lessThan(size.x.mul(0.5).sub(0.07)), p.x, p.y.add(size.x))
+  const chasing = sign.z.greaterThan(0.55).and(sign.z.lessThan(0.7))
+  const chase = select(chasing, step(0.5, fract(perimeter.div(0.3).sub(clock.mul(3)))), float(1))
+
+  // flicker: a few tubes stutter and drop out
+  const stutter = step(0.12, rnd(seed.add(1), floor(clock.mul(14)).add(4096), 7))
+  const outage = step(-0.85, sin(clock.mul(0.7).add(seed)))
+  const flicker = select(sign.z.greaterThan(0.86), stutter.mul(outage).mul(0.85).add(0.15), float(1))
+  const hum = sin(clock.mul(120).add(seed)).mul(0.03).add(1)
+
+  // style 0: neon on a dark panel; 1: a backlit box with dark glyphs; 2: an animated screen
+  const neon = tint.mul(strokes).mul(5.5).add(second.mul(border).mul(chase).mul(4))
+  const backlit = tint
+    .mul(strokes.oneMinus().mul(1.6))
+    .add(second.mul(strokes).mul(0.25))
+    .add(tint.mul(border).mul(1.5))
+  const uvs = p.div(size)
+  const plasma = sin(uvs.x.mul(5).add(clock.mul(0.6)))
+    .add(sin(uvs.y.mul(4).sub(clock.mul(0.8))))
+    .add(sin(uvs.x.add(uvs.y).mul(6).add(clock.mul(1.1))))
+  const wave = plasma.mul(0.25).add(0.5)
+  const screen = mix(mix(color('#ff1f8f'), color('#2040ff'), wave), color('#18e0ff'), smoothstep(0.6, 1, wave))
+    .mul(2.6)
+    .add(vec3(strokes.mul(6)))
+    .add(vec3(1, 0.5, 0.8).mul(border).mul(3))
+
+  // style 3: a vending machine in its maker's color: a lit logo band, cans on three shelves behind the glass with a
+  // button under each, a coin panel with a price display, and the delivery slot
+  const [w, h] = [size.x, size.y]
+  const rect = (x0, x1, y0, y1) => step(x0, p.x).mul(step(p.x, x1)).mul(step(y0, p.y)).mul(step(p.y, y1))
+  const maker = ladder(
+    rnd(seed, 1, 9),
+    [
+      [0.4, vec3(0.7, 0.03, 0.03)],
+      [0.7, vec3(0.03, 0.16, 0.55)],
+    ],
+    vec3(0.8, 0.8, 0.78),
+  )
+  const logo = rect(0.07, w.sub(0.07), h.sub(0.34), h.sub(0.08))
+  const lq = p.sub(vec2(0.12, h.sub(0.31))).div(0.2)
+  const letters = glyph(fract(lq), floor(lq.x).add(seed.mul(16)).add(4096))
+    .mul(step(0, lq.x))
+    .mul(step(lq.x, 3.8))
+    .mul(step(0, lq.y))
+    .mul(step(lq.y, 1))
+  const shelves = rect(0.07, w.mul(0.72), 0.8, h.sub(0.42))
+  const cq = p.sub(vec2(0.09, 0.84)).div(vec2(0.112, 0.2))
+  const can = floor(cq).add(4096)
+  const cf = fract(cq)
+  const inCans = step(0, cq.x).mul(step(cq.x, 5)).mul(step(0, cq.y)).mul(step(cq.y, 3))
+  const body = step(abs(cf.x.sub(0.5)), 0.3).mul(step(0.12, cf.y)).mul(step(cf.y, 0.8)).mul(inCans)
+  const lid = step(abs(cf.x.sub(0.5)), 0.24).mul(step(0.8, cf.y)).mul(step(cf.y, 0.86)).mul(inCans)
+  const label = ladder(
+    rnd(can.x, seed.add(4096), 4),
+    [
+      [0.2, vec3(0.9, 0.05, 0.04)],
+      [0.4, vec3(0.05, 0.25, 0.9)],
+      [0.55, vec3(0.1, 0.75, 0.2)],
+      [0.7, vec3(1, 0.75, 0.05)],
+      [0.85, vec3(0.95)],
+    ],
+    vec3(1, 0.4, 0.05),
+  )
+  const stripe = step(abs(cf.y.sub(0.45)), 0.07)
+  const button = step(abs(cf.x.sub(0.5)), 0.13).mul(step(cf.y, 0.07)).mul(inCans)
+  const backlight = mix(0.4, 1, p.y.sub(0.8).div(h.sub(1.22)).clamp())
+  const cans = mix(vec3(0.3, 0.36, 0.42), mix(label, vec3(1), stripe.mul(0.6)), body)
+    .add(vec3(0.8).mul(lid))
+    .mul(backlight)
+    .add(select(rnd(can.x, can.y, 5).greaterThan(0.2), vec3(0.2, 1, 0.35), vec3(1, 0.15, 0.1)).mul(button).mul(2))
+  const priceDisplay = rect(w.mul(0.77), w.sub(0.09), 1.2, 1.28).mul(step(0.5, fract(p.x.div(0.03))))
+  const coinSlot = rect(w.mul(0.83), w.mul(0.86), 1.0, 1.1)
+  const tray = rect(0.12, w.mul(0.66), 0.16, 0.42)
+  // the logo in white on a colored band, or in red on a white one
+  const ink = select(maker.r.greaterThan(0.75), vec3(0.8, 0.02, 0.02), vec3(2.5))
+  const vending = mix(maker.mul(2.2), ink, letters)
+    .mul(logo)
+    .add(cans.mul(shelves))
+    .add(vec3(1, 0.2, 0.08).mul(priceDisplay).mul(2))
+    .add(vec3(0.3, 1, 0.4).mul(coinSlot))
+  const isVending = style.greaterThan(2.5)
+  const light = select(
+    style.lessThan(0.5),
+    neon,
+    select(style.lessThan(1.5), backlit, select(isVending, vending, screen)),
+  )
+  material.emissiveNode = light.mul(flicker).mul(hum).mul(display)
+  const plate = mix(vec3(0.03, 0.03, 0.035), vec3(0.015), display)
+  const casing = mix(maker.mul(0.45), vec3(0.012), max(max(shelves, tray), logo).mul(display))
+  material.colorNode = select(isVending, casing, plate)
+  material.roughnessNode = mix(0.45, 0.25, display)
+  return material
+}
+
+/** Plain parts lit by the scene: ledges, rooftop clutter, poles and wires; some glow, the signals by their cycle. */
+function createFixtureMaterial(signal) {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.6 })
+  material.name = 'Fixtures'
+  const glow = attribute('glow', 'vec4') // color, then 0 always on, or 1–3 the main street's red, amber, green
+  const mode = glow.w
+  // the main street's signal: green, amber, then red while the cross street goes
+  const lamp = select(signal.lessThan(10), float(3), select(signal.lessThan(12.5), float(2), float(1)))
+  const on = select(mode.lessThan(0.5), float(1), select(abs(mode.sub(lamp)).lessThan(0.5), float(1), float(0.04)))
+  material.colorNode = vertexColor()
+  material.emissiveNode = glow.xyz.mul(on)
+  return material
+}
+
+/**
+ * The blocks: buildings along both sides of the street, the cross street and the street closing the view, with
+ * towers behind them; their shops, awnings, signs, fire escapes, balconies and rooftop clutter. Returns the meshes,
+ * the lights of the shops and the signs, and the points of light the rain catches.
+ */
+function createCity() {
+  const next = random(7)
+  const facades = new Batch({ color: [1, 1, 1], facade: [0, 3, 2, 0], span: [0, 1, 0, 1], shape: [0, 10] })
+  const towers = new Batch({ color: [1, 1, 1], tower: [0, 3.8, 1.5, 0.5], corner: [0, 0, 10, 0] })
+  const fixtures = new Batch({ color: [0.2, 0.2, 0.2], glow: [0, 0, 0, 0] })
+  const shops = new Batch({ color: [1, 1, 1], shop: [0, 0, 1, 1] }, ['uv'])
+  const signs = new Batch({ color: [1, 1, 1], accent: [1, 1, 1], sign: [0, 0, 0], face: [0, 1, 1] }, ['uv'])
+  const lights = []
+  const glowPoints = []
+  const frames = []
+  let seed = 1
+
+  // a sign box w (x) × h × d (z) at (x, y, z), its display faces those facing along `axis`
+  const addSign = (w, h, d, x, y, z, axis, { style, tint, accent, flicker }) => {
+    const geometry = box(w, h, d, x, y, z)
+    const normals = geometry.attributes.normal
+    const faceValues = new Float32Array(normals.count * 3)
+    const [width, height] = axis === 'x' ? [d, h] : axis === 'z' ? [w, h] : [w, d]
+    for (let i = 0; i < normals.count; i++) {
+      const facing = Math.abs(axis === 'x' ? normals.getX(i) : axis === 'z' ? normals.getZ(i) : normals.getY(i)) > 0.5
+      faceValues.set([facing ? 1 : 0, width, height], i * 3)
+    }
+    signs.add(geometry, { color: tint, accent, sign: [seed++, style, flicker] })
+    geometry.setAttribute('face', new THREE.BufferAttribute(faceValues, 3))
+    return geometry
+  }
+  const neon = () => {
+    const tint = linear(pick(NEON, next))
+    return { tint, accent: next() < 0.6 ? tint : linear(pick(NEON, next)) }
+  }
+
+  /**
+   * Frames for a building's windows on its four walls, on the grid the facade material paints them: sills, heads and
+   * jambs round punched and ribbon windows, mullions across the ribbons, fins and spandrels on curtain walls.
+   */
+  const addFrames = ({ style, floorHeight, windowWidth, height, span, center, half, color }) => {
+    const [halfWidth, sill, head] = [
+      [0.28, 0.3, 0.84],
+      [0.47, 0.34, 0.8],
+      [0.465, 0.08, 0.93],
+    ][style]
+    const rows = []
+    for (let k = 0; SHOP + (k + head) * floorHeight <= height - 1.2; k++) rows.push(k)
+    for (const [normal, sign] of [['x', 1], ['x', -1], ['z', 1], ['z', -1]]) {
+      const [start, length] = normal === 'x' ? [span[0], span[1]] : [span[2], span[3]]
+      const columns = Math.max(1, Math.floor(length / windowWidth))
+      const cell = length / columns
+      const wallAt = normal === 'x' ? center[0] + sign * half[0] : center[1] + sign * half[1]
+      // a box w along the wall, h high, d out from it, centered at u along the wall and y
+      const place = (w, h, d, u, y) => {
+        const out = wallAt + (sign * d) / 2
+        frames.push(normal === 'x' ? [d, h, w, out, y, start + u, color] : [w, h, d, start + u, y, out, color])
+      }
+      if (style === 2) {
+        const bottom = SHOP + 0.3
+        const top = SHOP + rows.length * floorHeight
+        for (let c = 0; c <= columns; c++) {
+          place(0.07, top - bottom, 0.28, Math.min(length - 0.1, Math.max(0.1, c * cell)), (bottom + top) / 2)
+        }
+        for (const k of rows) place(length - 0.1, 0.16, 0.12, length / 2, SHOP + (k + 1) * floorHeight)
+        continue
+      }
+      for (let c = 0; c < columns; c++) {
+        const u = (c + 0.5) * cell
+        const w = 2 * halfWidth * cell
+        for (const k of rows) {
+          const [y0, y1] = [SHOP + (k + sill) * floorHeight, SHOP + (k + head) * floorHeight]
+          place(w + 0.24, 0.08, 0.24, u, y0 - 0.04)
+          place(w + 0.14, 0.07, 0.1, u, y1 + 0.035)
+          place(0.07, y1 - y0, 0.1, u - w / 2 - 0.035, (y0 + y1) / 2)
+          place(0.07, y1 - y0, 0.1, u + w / 2 + 0.035, (y0 + y1) / 2)
+          if (style === 1) {
+            const panes = Math.max(2, Math.round(w / 1.2))
+            for (let m = 1; m < panes; m++) place(0.05, y1 - y0, 0.06, u - w / 2 + (m * w) / panes, (y0 + y1) / 2)
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * A building along a street whose axis lies at `base` on x (`axis` 'x', the main street) or on z (`axis` 'z', the
+   * streets across it): its facade `front` meters to the street's `side`, its width from `high` down to `low` along
+   * the street, `depth` meters deep. A `pale` one is plastered light and lit by its signs alone.
+   */
+  const building = (options) => {
+    const { base = 0, side, front, high, low, depth, floors, axis = 'x', signsOn = true, pale = false } = options
+    const width = high - low
+    const floorHeight = 3 + next() * 0.6
+    const r = next()
+    const style = pale ? 0 : r < 0.5 ? 0 : r < 0.8 ? 1 : 2
+    const windowWidth = style === 0 ? 1.6 + next() * 0.8 : style === 1 ? 2.5 + next() * 1.5 : 1.3 + next() * 0.5
+    const height = SHOP + floors * floorHeight + 0.8
+    const wall = pale
+      ? new THREE.Color('#cfc4b2')
+      : new THREE.Color(pick(WALLS, next)).multiplyScalar(0.6 + next() * 0.3)
+    const id = seed++
+    const [near, far] = [base + side * front, base + side * (front + depth)]
+    const across = (near + far) / 2
+    const z = (high + low) / 2
+    const geometry =
+      axis === 'x' ? box(depth, height, width - 0.08, across, 0, z) : box(width - 0.08, height, depth, z, 0, across)
+    // the windows' grid along z on the faces looking along x, and along x on the others
+    const span = axis === 'x' ? [low, width, Math.min(near, far), depth] : [Math.min(near, far), depth, low, width]
+    facades.add(geometry, {
+      color: wall.toArray(),
+      facade: [id, floorHeight, windowWidth, 0.18 + next() * 0.42],
+      span,
+      shape: [style, height],
+    })
+    const trim = wall.clone().multiplyScalar(0.8).toArray()
+    addFrames({
+      style,
+      floorHeight,
+      windowWidth,
+      height,
+      span,
+      center: axis === 'x' ? [across, z] : [z, across],
+      half: axis === 'x' ? [depth / 2, (width - 0.08) / 2] : [(width - 0.08) / 2, depth / 2],
+      color: wall.clone().multiplyScalar(style === 2 ? 0.45 : 1.25),
+    })
+    // the face toward the street, in the frame of a building along the main street: x across, z along
+    const at = (out, y, along) => {
+      const position = base + side * (front - out)
+      return axis === 'x' ? [position, y, along] : [along, y, position]
+    }
+    const slab = (out, h, length, y, along, thick) => {
+      const [x, , zz] = at(out, 0, along)
+      return axis === 'x' ? box(thick, h, length, x, y, zz) : box(length, h, thick, x, y, zz)
+    }
+    // a cornice, a ledge over the shops, and floor bands on half the punched facades
+    fixtures.add(slab(0.15, 0.4, width, height - 0.4, z, 0.5), { color: trim })
+    fixtures.add(slab(0.12, 0.25, width, SHOP - 0.05, z, 0.45), { color: trim })
+    if (style === 0 && next() < 0.5) {
+      for (let k = 1; k < floors; k++) {
+        fixtures.add(slab(0.06, 0.12, width, SHOP + k * floorHeight, z, 0.2), { color: trim })
+      }
+    }
+    const columns = Math.max(1, Math.floor(width / windowWidth))
+    const cell = width / columns
+    // the clutter on the facades near the camera: fire escapes, balconies, conduits, cables
+    const close = axis === 'x' && z > -200
+    const iron = { color: [0.11, 0.1, 0.095] }
+    // air conditioners on brackets under some windows
+    if (style !== 2) {
+      for (let k = 0; k < floors; k++) {
+        for (let c = 0; c < columns; c++) {
+          if (next() > (close ? 0.22 : 0.1)) continue
+          const along = low + (c + 0.5 + (next() - 0.5) * 0.4) * cell
+          const y = SHOP + k * floorHeight + 0.18
+          fixtures.add(slab(0.24, 0.5, 0.76, y, along, 0.42), { color: [0.42, 0.42, 0.4] })
+          fixtures.add(slab(0.455, 0.36, 0.42, y + 0.07, along - 0.1, 0.02), { color: [0.06, 0.06, 0.06] })
+          for (const end of [-0.28, 0.28]) fixtures.add(slab(0.22, 0.05, 0.04, y - 0.05, along + end, 0.44), iron)
+        }
+      }
+    }
+    // a fire escape down two bays of a punched facade: a landing at every floor, railed, stairs between them, and a
+    // ladder hanging from the lowest
+    let escape = false
+    if (close && style === 0 && floors >= 3 && columns >= 3 && !pale && next() < 0.45) {
+      escape = true
+      const c = Math.floor(next() * (columns - 1))
+      const [a, b] = [low + c * cell + 0.2, low + (c + 2) * cell - 0.2]
+      const [mid, length] = [(a + b) / 2, b - a]
+      const [sx] = at(0.55, 0, 0)
+      for (let k = 0; k < floors; k++) {
+        const y = SHOP + k * floorHeight
+        fixtures.add(slab(0.55, 0.06, length, y - 0.06, mid, 1.1), iron)
+        for (const rail of [0.5, 0.95]) fixtures.add(slab(1.08, 0.045, length, y + rail, mid, 0.045), iron)
+        for (const end of [a, b]) fixtures.add(slab(0.55, 0.045, 0.045, y + 0.95, end, 1.1), iron)
+        for (let post = 0; post <= 4; post++) {
+          fixtures.add(slab(1.08, 0.95, 0.04, y, a + (length * post) / 4, 0.04), iron)
+        }
+        if (k === floors - 1) continue
+        const [z0, z1] = [a + 0.35, mid + 0.4]
+        const slope = Math.hypot(z1 - z0, floorHeight)
+        const tilt = -Math.atan2(floorHeight, z1 - z0)
+        const middle = [sx, y + floorHeight / 2, (z0 + z1) / 2]
+        fixtures.add(new THREE.BoxGeometry(0.55, 0.06, slope).rotateX(tilt).translate(...middle), iron)
+        const rail = new THREE.BoxGeometry(0.04, 0.04, slope).rotateX(tilt)
+        fixtures.add(rail.translate(middle[0], middle[1] + 0.9, middle[2]), iron)
+      }
+      const [lx, , lz] = at(0.85, 0, a + 0.5)
+      for (const dz of [-0.2, 0.2]) fixtures.add(box(0.04, 2.3, 0.04, lx, SHOP - 2.3, lz + dz), iron)
+      for (let rung = 0; rung < 7; rung++) fixtures.add(box(0.03, 0.03, 0.4, lx, SHOP - 2.15 + rung * 0.3, lz), iron)
+    }
+    // balconies under some windows, a solid panel below the rail, a plant on a few
+    if (close && !escape && style !== 2 && next() < 0.4) {
+      const opening = [0.56, 0.94][style] * cell
+      for (let k = 1; k < floors; k++) {
+        for (let c = 0; c < columns; c++) {
+          if (next() > 0.35) continue
+          const along = low + (c + 0.5) * cell
+          const w = Math.min(cell - 0.2, opening + 0.5)
+          const y = SHOP + k * floorHeight
+          fixtures.add(slab(0.5, 0.12, w, y - 0.12, along, 1), { color: trim })
+          fixtures.add(slab(0.98, 0.5, w, y, along, 0.03), { color: [0.15, 0.15, 0.16] })
+          fixtures.add(slab(0.98, 0.04, w, y + 0.95, along, 0.05), iron)
+          for (const end of [along - w / 2, along + w / 2]) {
+            fixtures.add(slab(0.5, 0.04, 0.04, y + 0.95, end, 1), iron)
+            fixtures.add(slab(0.98, 0.95, 0.04, y, end, 0.04), iron)
+          }
+          if (next() < 0.3) {
+            const [px, , pz] = at(0.7, 0, along + (next() - 0.5) * (w - 0.6))
+            fixtures.add(cylinder(0.16, 0.3, px, y, pz, 8, 0.2), { color: [0.25, 0.12, 0.08] })
+            fixtures.add(cylinder(0.05, 0.55, px, y + 0.3, pz, 6, 0.32), { color: [0.04, 0.1, 0.035] })
+          }
+        }
+      }
+    }
+    // a conduit along the first floor and a gas pipe up the facade
+    if (close && next() < 0.5) {
+      const [cx] = at(0.08, 0, 0)
+      const conduit = new THREE.CylinderGeometry(0.04, 0.04, width - 0.3, 6).rotateX(Math.PI / 2)
+      fixtures.add(conduit.translate(cx, SHOP + 0.75, z), { color: [0.2, 0.2, 0.19] })
+      const [gx, , gz] = at(0.1, 0, low + cell * (1 + Math.floor(next() * Math.max(1, columns - 1))) - 0.15)
+      fixtures.add(cylinder(0.05, height - SHOP - 1, gx, SHOP, gz, 6), { color: [0.26, 0.22, 0.17] })
+    }
+    // cables sagging along the facade
+    if (close && next() < 0.6) {
+      for (let k = 0, count = 1 + Math.floor(next() * 3); k < count; k++) {
+        const y = SHOP + 0.9 + next() * 2.5
+        const [x0, , z0] = at(0.12, 0, high - 0.1)
+        const [x1, , z1] = at(0.12, 0, low + 0.1)
+        const [from, to] = [new THREE.Vector3(x0, y, z0), new THREE.Vector3(x1, y + (next() - 0.5) * 0.6, z1)]
+        fixtures.add(wire(from, to, 0.2 + next() * 0.4, 0.012), { color: [0.015, 0.015, 0.015] })
+      }
+    }
+    // a drainpipe down one edge
+    if (next() < 0.5) {
+      const [x, , zz] = at(0.1, 0, low + 0.25)
+      fixtures.add(cylinder(0.06, height - 0.4, x, 0, zz, 6), { color: [0.12, 0.12, 0.12] })
+    }
+    // rooftop: a water tank on legs, a stair house
+    const [rx, , rz] = at(-depth * 0.55, 0, z)
+    if (next() < 0.35) {
+      fixtures.add(cylinder(1.1, 2, rx, height + 1.2, rz, 10), { color: [0.18, 0.15, 0.13] })
+      fixtures.add(cylinder(1.15, 0.5, rx, height + 3.2, rz, 10, 0.1), { color: [0.12, 0.1, 0.09] })
+      for (const [dx, dz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) {
+        fixtures.add(box(0.12, 1.2, 0.12, rx + dx, height, rz + dz), { color: [0.1, 0.1, 0.1] })
+      }
+    }
+    if (next() < 0.5) fixtures.add(box(3, 2.6, 3, rx + side * 1.5, height, rz + 2), { color: trim })
+
+    // the shops: bays across the ground floor, open and lit or shuttered, some under awnings, most with a sign
+    const bays = Math.max(1, Math.round(width / (3.5 + next() * 2.5)))
+    const bay = width / bays
+    for (let b = 0; b < bays; b++) {
+      const along = low + (b + 0.5) * bay
+      const open = next() < 0.78
+      const light = pick(SHOP_LIGHT, next)
+      const level = 1.4 + next() * 1.6
+      const [sx, , sz] = at(0.04, 0, along)
+      const pane =
+        axis === 'x' ? box(0.08, 2.65, bay - 0.5, sx, 0.3, sz) : box(bay - 0.5, 2.65, 0.08, sx, 0.3, sz)
+      shops.add(pane, { color: linear(light, level), shop: [seed++, open ? 1 : 0, bay - 0.5, 2.65] })
+      // lights only where they can be seen: the main street, and near it along the streets across; on the main
+      // street's near blocks, the shop's glow spilling up the first floor too
+      if (open && (axis === 'x' ? along > END + 60 : Math.abs(along) < 60)) {
+        const [lx, ly, lz] = at(1.3, 2.4, along)
+        lights.push({ position: [lx, ly, lz], color: light, intensity: 9 * level, distance: 7 })
+        if (close && !pale) {
+          lights.push({ position: at(0.5, SHOP + 0.45, along), color: light, intensity: 5 * level, distance: 6 })
+        }
+      }
+      if (open && next() < 0.45) {
+        const awning = new THREE.BoxGeometry(1.4, 0.05, bay - 0.4)
+        awning.translate(-0.7, 0, 0).rotateZ(0.32).scale(side, 1, 1)
+        if (axis !== 'x') awning.rotateY(-Math.PI / 2)
+        const [ax, , az] = at(0.02, 0, along)
+        awning.translate(ax, 3.15, az)
+        fixtures.add(awning, { color: new THREE.Color(pick(AWNINGS, next)).multiplyScalar(pale ? 1 : 0.5).toArray() })
+      } else if (next() < 0.75) {
+        const [fx, , fz] = at(0.16, 0, along)
+        const h = 0.75 + next() * 0.35
+        const style = next() < 0.55 ? 1 : 0
+        const geometry =
+          axis === 'x' ? [0.22, h, bay - 0.5, fx, 3.25, fz, 'x'] : [bay - 0.5, h, 0.22, fx, 3.25, fz, 'z']
+        addSign(...geometry, { style, flicker: next(), ...neon() })
+      }
+    }
+    if (pale) {
+      // a big backlit blade sign and a neon banner over the shops, both pink, the walls' only light above them
+      const pink = linear('#ff2a8a')
+      const [bx, , bz] = at(0.1 + 0.85, 0, z + 1)
+      addSign(1.7, 8.5, 0.32, bx, SHOP + 0.5, bz, 'z', { style: 1, tint: pink, accent: linear('#ffd0ec'), flicker: 0 })
+      fixtures.add(slab(0.95, 0.08, 0.08, SHOP + 8.7, z + 1, 1.8), { color: [0.1, 0.1, 0.1] })
+      const [nx, , nz] = at(0.12, 0, z - 5)
+      addSign(0.2, 1.4, 7, nx, SHOP + 0.6, nz, 'x', { style: 0, tint: pink, accent: linear('#ff6ab8'), flicker: 0 })
+      glowPoints.push([bx, SHOP + 4.5, bz, new THREE.Color(...pink), 1.5])
+      return { height, id }
+    }
+    if (!signsOn) return { height, id }
+
+    // blade signs standing out over the sidewalk, facing up and down the street; near the camera an uplight under
+    // each washes the wall in its color
+    const blades = Math.floor(next() * 3.4)
+    for (let k = 0; k < blades; k++) {
+      const along = low + ((k + 0.5) / blades) * width + (next() - 0.5) * 1.5
+      const reach = 0.9 + next() * 0.7
+      const h = Math.min(height - SHOP - 1.5, 2.5 + next() * 6.5)
+      if (h < 2) continue
+      const bottom = SHOP + 0.4 + next() * Math.max(0, Math.min(10, height - SHOP - h - 1.5))
+      const [bx, , bz] = at(0.1 + reach / 2, 0, along)
+      const { tint, accent } = neon()
+      const style = next() < 0.62 ? 0 : 1
+      const blade = axis === 'x' ? [reach, h, 0.3, bx, bottom, bz, 'z'] : [0.3, h, reach, bx, bottom, bz, 'x']
+      addSign(...blade, { style, tint, accent, flicker: next() })
+      fixtures.add(slab(reach / 2 + 0.1, 0.08, 0.08, bottom + h - 0.3, along, reach + 0.1), { color: [0.1, 0.1, 0.1] })
+      if (style === 0 && Math.abs(along - 6) < 120) {
+        glowPoints.push([bx, bottom + h / 2, bz, new THREE.Color(...tint)])
+      }
+      if (close) {
+        const [ux, uy, uz] = at(0.4, bottom - 0.3, along)
+        lights.push({ position: [ux, uy, uz], color: new THREE.Color(...tint), intensity: 28, distance: 9 })
+        fixtures.add(box(0.24, 0.1, 0.24, ux, uy - 0.1, uz), { glow: [...tint.map((c) => c * 3), 0] })
+      }
+    }
+    // a tall banner flat on the facade
+    if (next() < 0.2 && height > 14) {
+      const h = Math.min(height - SHOP - 2, 5 + next() * 7)
+      const [bx, , bz] = at(0.12, 0, low + width * (0.25 + next() * 0.5))
+      const w = 1.6 + next() * 0.8
+      addSign(...(axis === 'x' ? [0.2, h, w, bx, SHOP + 1.2, bz, 'x'] : [w, h, 0.2, bx, SHOP + 1.2, bz, 'z']), {
+        style: next() < 0.5 ? 0 : 1,
+        flicker: next(),
+        ...neon(),
+      })
+    }
+    // a billboard on the roof, facing the camera's way
+    if (axis === 'x' && next() < 0.14 && height < 45 && z < -20) {
+      const w = 8 + next() * 6
+      const h = 3.5 + next() * 2.5
+      const [bx, , bz] = at(-depth * 0.5, 0, z)
+      for (const dx of [-w * 0.35, w * 0.35]) {
+        fixtures.add(box(0.2, 1.6, 0.2, bx + dx, height, bz), { color: [0.1, 0.1, 0.1] })
+      }
+      addSign(w, h, 0.3, bx, height + 1.6, bz, 'z', { style: next() < 0.5 ? 1 : 2, flicker: 0, ...neon() })
+    }
+    return { height, id }
+  }
+
+  /** A glass tower from x0 to x1 and z0 to z1, `floors` high, perhaps with a lit crown; returns its roof's height. */
+  const tower = (x0, x1, z0, z1, floors, crown = 0) => {
+    const storey = 3.6 + next() * 0.5
+    const top = floors * storey + 1.5
+    towers.add(box(x1 - x0, top, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2), {
+      color: pick(GLASS, next),
+      tower: [seed++, storey, 2.7 + next() * 0.6, 0.3 + next() * 0.45],
+      corner: [x0, z0, top, crown],
+    })
+    // a plant room on the roof, and a mast with a red light on the tallest
+    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2]
+    fixtures.add(box((x1 - x0) * 0.6, 4, (z1 - z0) * 0.6, cx, top, cz), { color: [0.09, 0.09, 0.1] })
+    if (top > 80) {
+      fixtures.add(cylinder(0.25, 14, cx, top + 4, cz, 5), { color: [0.15, 0.15, 0.15] })
+      fixtures.add(box(0.6, 0.6, 0.6, cx, top + 18, cz), { glow: [5, 0.15, 0.1, 0], color: [0.4, 0.05, 0.05] })
+    }
+    return top
+  }
+
+  // the main street's two sides, broken by the crossroads and an alley; on the right near the camera a pale corner
+  // building under a big pink sign, so the sign's glow on its walls is SSGI's alone
+  const PALE = { high: -5, low: CROSS + CROSS_HALF + 4 }
+  const runs = [
+    [36, CROSS + CROSS_HALF + 4],
+    [CROSS - CROSS_HALF - 4, ALLEY + 3],
+    [ALLEY - 3, END + 9],
+  ]
+  for (const side of [-1, 1]) {
+    for (const [from, to] of runs) {
+      const end = side > 0 && from === runs[0][0] ? PALE.high : to
+      for (let high = from; high > end + 0.5; ) {
+        let width = 7 + next() * 10
+        if (high - width - end < 6) width = high - end
+        const floors = next() < 0.1 ? 13 + Math.floor(next() * 9) : 3 + Math.floor(next() * 7)
+        const front = WALK + (next() < 0.25 ? next() * 0.6 : 0)
+        building({ side, front, high, low: high - width, depth: 14 + next() * 10, floors })
+        high -= width
+      }
+    }
+  }
+  building({ side: 1, front: WALK, high: PALE.high, low: PALE.low, depth: 18, floors: 5, pale: true })
+  // along the cross street, past the corner buildings, on both sides of it
+  for (const side of [-1, 1]) {
+    for (const way of [-1, 1]) {
+      for (let x = 36; x < 160; ) {
+        const width = 8 + next() * 10
+        const [high, low] = way > 0 ? [x + width, x] : [-x, -x - width]
+        const floors = 3 + Math.floor(next() * 8)
+        const depth = 12 + next() * 8
+        building({ base: CROSS, side, front: CROSS_HALF + 4, high, low, depth, floors, axis: 'z', signsOn: x < 70 })
+        x += width
+      }
+    }
+  }
+  // the street closing the view: a row of buildings and, in the middle, a tower with a giant screen high on its face,
+  // above the gate and the lanterns
+  for (const [from, to] of [
+    [-150, -24],
+    [24, 150],
+  ]) {
+    for (let low = from; low < to - 0.5; ) {
+      let width = 10 + next() * 12
+      if (to - low - width < 6) width = to - low
+      const floors = 4 + Math.floor(next() * 8)
+      building({ base: END, side: -1, front: 9, high: low + width, low, depth: 22, floors, axis: 'z' })
+      low += width
+    }
+  }
+  tower(-24, 24, END - 39, END - 9, 29, 1)
+  // as wide as the street's canyon shows it from the camera
+  addSign(22, 26, 0.4, 0, 40, END - 8.8, 'z', { style: 2, flicker: 0, tint: [1, 1, 1], accent: [1, 1, 1] })
+  fixtures.add(box(23, 0.6, 0.8, 0, 39.4, END - 8.8), { color: [0.05, 0.05, 0.05] })
+  glowPoints.push([0, 53, END - 8, new THREE.Color('#ff4fb0')])
+
+  // towers behind the blocks, clear of the streets across, and a skyline far off
+  for (let k = 0; k < 90; k++) {
+    const side = next() < 0.5 ? -1 : 1
+    const far = k >= 60
+    const x = far ? 60 + next() * 300 : 36 + next() * 70
+    const z = far ? -380 - next() * 250 : 20 - next() * 340
+    if (!far && Math.abs(z - CROSS) < 34) continue
+    const w = 1.5 * Math.round((14 + next() * 18) / 1.5)
+    const floors = far ? 15 + Math.floor(next() * 35) : 8 + Math.floor(next() * 28)
+    const depth = 1.5 * Math.round((14 + next() * 14) / 1.5)
+    const [x0, x1] = side > 0 ? [x, x + depth] : [-x - depth, -x]
+    tower(x0, x1, z - w / 2, z + w / 2, floors, next() < 0.45 ? 1 + Math.floor(next() * 4) : 0)
+  }
+
+  // vending machines against the facades near the camera
+  for (const [x, z] of [
+    [WALK - 0.45, -5.6],
+    [WALK - 0.45, -6.7],
+    [-WALK + 0.45, -16],
+  ]) {
+    addSign(0.9, 1.85, 1, x, CURB, z, 'x', { style: 3, flicker: 0, tint: [1, 1, 1], accent: [1, 1, 1] })
+    glowPoints.push([x - Math.sign(x) * 0.8, 1.2, z, new THREE.Color('#dff0ff'), 0.6])
+  }
+
+  // a gate over the street, its sign lit in neon with chasing bulbs
+  const GATE = -66
+  for (const x of [-ROAD - 1.3, ROAD + 1.3]) {
+    fixtures.add(box(0.6, 8.6, 0.6, x, CURB, GATE), { color: [0.14, 0.1, 0.1] })
+  }
+  fixtures.add(box(2 * ROAD + 3.4, 0.5, 0.7, 0, 8.75, GATE), { color: [0.14, 0.1, 0.1] })
+  const gate = { style: 0, flicker: 0.6, tint: linear('#ff2a8a'), accent: linear('#18e0ff') }
+  addSign(12, 2.1, 0.4, 0, 6.5, GATE, 'z', gate)
+  glowPoints.push([0, 7.5, GATE, new THREE.Color('#ff2a8a'), 2])
+
+  const meshes = [
+    [facades, createFacadeMaterial(), 'Facades'],
+    [towers, createTowerMaterial(), 'Towers'],
+    [shops, createShopMaterial(), 'Shops'],
+    [signs, createSignMaterial(), 'Signs'],
+  ].map(([batch, material, name]) => {
+    const mesh = new THREE.Mesh(batch.merge(), material)
+    mesh.name = name
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  })
+  return { meshes: [...meshes, ...createFrames(frames)], fixtures, lights, glowPoints }
+}
+
+/** The window frames as instanced boxes, one mesh to each patch of the city so each pass culls them by patch. */
+function createFrames(frames) {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.6 })
+  material.name = 'Frames'
+  const patches = new Map()
+  for (const frame of frames) {
+    const key = `${Math.round(frame[3] / 60)},${Math.round(frame[5] / 60)}`
+    if (!patches.has(key)) patches.set(key, [])
+    patches.get(key).push(frame)
+  }
+  const unit = new THREE.BoxGeometry()
+  const matrix = new THREE.Matrix4()
+  const rotation = new THREE.Quaternion()
+  const [position, scale] = [new THREE.Vector3(), new THREE.Vector3()]
+  return [...patches.values()].map((list) => {
+    const mesh = new THREE.InstancedMesh(unit, material, list.length)
+    list.forEach(([w, h, d, x, y, z, tint], i) => {
+      mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), rotation, scale.set(w, h, d)))
+      mesh.setColorAt(i, tint)
+    })
+    mesh.computeBoundingSphere()
+    mesh.name = 'Frames'
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  })
+}
+
+/* ── Street furniture ── */
+
+// streetlights along the curbs: side, z, and whether its light is cool LED or warm sodium
+const STREETLIGHTS = [
+  [1, -15, false],
+  [-1, -56, true],
+  [1, -76, false],
+  [-1, -108, false],
+  [1, -140, true],
+  [-1, -172, false],
+  [1, -204, false],
+  [-1, -236, true],
+  [1, -268, false],
+  [-1, -300, false],
+  [-1, 9, false],
+]
+
+// paper lanterns' colors: mostly red, some orange or crimson, a few amber
+const LANTERN_HUES = ['#ff3412', '#ff2a10', '#ff4a18', '#ff3412', '#ff1c2c', '#ff5a1a', '#ff8a2a']
+
+/** Streetlights, utility poles strung with wires, lanterns across the street, guard rails and the signals. */
+function createFurniture(fixtures, lights) {
+  const next = random(23)
+  const pole = [0.16, 0.16, 0.17]
+  let hero = null
+  for (const [side, z, cool] of STREETLIGHTS) {
+    const x = side * (ROAD + 0.55)
+    const reach = 2.4
+    const head = [x - side * reach, 7.9, z]
+    fixtures.add(cylinder(0.11, 8.1, x, 0, z, 8, 0.08), { color: pole })
+    fixtures.add(box(reach + 0.2, 0.1, 0.1, x - (side * reach) / 2, 7.95, z), { color: pole })
+    fixtures.add(box(0.9, 0.22, 0.5, head[0], head[1], z), { color: [0.12, 0.12, 0.13] })
+    const lamp = cool ? '#dfe9ff' : '#ffb86a'
+    if (z === STREETLIGHTS[0][1]) {
+      // the hero: a hood round the lamp, so its light leaves in a cone that shows in the rain
+      fixtures.add(box(0.5, 0.03, 0.38, head[0], head[1] - 0.02, z), { glow: [...linear(lamp, 18), 0] })
+      for (const [w, d, dx, dz] of [
+        [0.6, 0.04, 0, 0.22],
+        [0.6, 0.04, 0, -0.22],
+        [0.04, 0.48, 0.28, 0],
+        [0.04, 0.48, -0.28, 0],
+      ]) {
+        fixtures.add(box(w, 0.42, d, head[0] + dx, head[1] - 0.42, z + dz), { color: [0.1, 0.1, 0.11] })
+      }
+      hero = new THREE.Vector3(head[0], head[1] - 0.08, z)
+    } else {
+      fixtures.add(box(0.7, 0.03, 0.36, head[0], head[1] - 0.02, z), { glow: [...linear(lamp, 18), 0] })
+      lights.push({ spot: true, position: [head[0], head[1] - 0.1, z], color: lamp, intensity: 1100, distance: 34 })
+    }
+  }
+
+  // utility poles along both curbs, wires running pole to pole and across the street
+  const poles = []
+  for (const side of [-1, 1]) {
+    for (let z = -2 + (side > 0 ? 9 : 0); z > END + 20; z -= 28 + next() * 6) {
+      if (z < CROSS + CROSS_HALF + 6 && z > CROSS - CROSS_HALF - 6) continue
+      if (STREETLIGHTS.some(([s, lz]) => s === side && Math.abs(lz - z) < 4)) z -= 5
+      const x = side * (ROAD + 0.4)
+      fixtures.add(cylinder(0.17, 10.5, x, 0, z, 8, 0.13), { color: [0.27, 0.27, 0.26] })
+      fixtures.add(box(1.8, 0.1, 0.1, x - side * 0.3, 9.7, z), { color: [0.15, 0.15, 0.15] })
+      fixtures.add(box(1.4, 0.1, 0.1, x - side * 0.2, 9.1, z), { color: [0.15, 0.15, 0.15] })
+      if (next() < 0.4) fixtures.add(cylinder(0.3, 0.9, x + side * 0.4, 7.4, z, 8), { color: [0.3, 0.3, 0.32] })
+      poles.push({ side, x, z })
+    }
+  }
+  const black = { color: [0.015, 0.015, 0.015] }
+  for (const side of [-1, 1]) {
+    const row = poles.filter((p) => p.side === side)
+    for (let k = 0; k < row.length - 1; k++) {
+      const [a, b] = [row[k], row[k + 1]]
+      for (const [dx, y] of [
+        [-0.9, 9.75],
+        [-0.3, 9.75],
+        [0.3, 9.75],
+        [-0.5, 9.15],
+      ]) {
+        const from = new THREE.Vector3(a.x - side * dx, y, a.z)
+        const to = new THREE.Vector3(b.x - side * dx, y, b.z)
+        fixtures.add(wire(from, to, 0.5 + next() * 0.4), black)
+      }
+      // a service drop to the facade
+      if (next() < 0.7) {
+        const from = new THREE.Vector3(a.x, 9.1, a.z)
+        const to = new THREE.Vector3(side * WALK, 7 + next() * 3, a.z - 4 - next() * 8)
+        fixtures.add(wire(from, to, 0.4, 0.012), black)
+      }
+    }
+  }
+  for (const a of poles.filter((p) => p.side > 0 && p.z > -230)) {
+    const b = poles.filter((p) => p.side < 0).sort((p, q) => Math.abs(p.z - a.z) - Math.abs(q.z - a.z))[0]
+    for (const y of [9.75, 9.15]) {
+      fixtures.add(wire(new THREE.Vector3(a.x, y, a.z), new THREE.Vector3(b.x, y - 0.3, b.z), 0.7), black)
+    }
+  }
+
+  // strings of paper lanterns across the street, wall to wall, sagging, unevenly spaced with a gap here and there;
+  // each lantern its own size and hue, a few unlit
+  const lanterns = []
+  for (const z of [-9, -40, -78, -118]) {
+    const [y0, y1, sag] = [7.5 + next() * 0.8, 7.5 + next() * 0.8, 1.5 + next() * 0.6]
+    const from = new THREE.Vector3(-WALK, y0, z)
+    const to = new THREE.Vector3(WALK, y1, z + 1.5)
+    fixtures.add(wire(from, to, sag, 0.012), black)
+    for (let t = 0.06 + next() * 0.03; t < 0.95; t += 0.045 + next() * 0.035) {
+      if (next() < 0.08) continue
+      const at = new THREE.Vector3().lerpVectors(from, to, t)
+      at.y = y0 + (y1 - y0) * t - sag * 4 * t * (1 - t)
+      const tint = new THREE.Color(pick(LANTERN_HUES, next))
+      const brightness = next() < 0.12 ? 0.05 + next() * 0.1 : 0.7 + next() * 0.5
+      lanterns.push({ at, size: 0.7 + next() * 0.38, tint, brightness, phase: next() * Math.PI * 2 })
+    }
+  }
+
+  // white guard rails along the curbs near the camera
+  for (const side of [-1, 1]) {
+    for (const [z0, z1] of [
+      [16, -20],
+      [-50, -100],
+    ]) {
+      const x = side * (ROAD + 0.25)
+      for (let z = z0; z >= z1; z -= 2) {
+        fixtures.add(cylinder(0.035, 0.85, x, CURB, z, 6), { color: [0.55, 0.55, 0.52] })
+      }
+      for (const y of [0.55, 0.95]) {
+        fixtures.add(box(0.05, 0.05, z0 - z1, x, y, (z0 + z1) / 2), { color: [0.55, 0.55, 0.52] })
+      }
+    }
+  }
+
+  // signals at the crossroads' far corners, facing down the main street both ways
+  const signalHead = (x, z, facing) => {
+    fixtures.add(box(0.4, 1.15, 0.3, x, 5.6, z), { color: [0.05, 0.05, 0.05] })
+    for (const [k, hex] of [
+      [1, '#ff2a1a'],
+      [2, '#ffaa10'],
+      [3, '#20ff9a'],
+    ]) {
+      fixtures.add(cylinder(0.12, 0.05, x, 6.45 - k * 0.32, z + facing * 0.16, 10).rotateX(Math.PI / 2), {
+        glow: [...linear(hex, 9), k],
+      })
+    }
+  }
+  for (const [side, z, facing] of [
+    [1, CROSS - CROSS_HALF - 2, 1],
+    [-1, CROSS + CROSS_HALF + 2, -1],
+  ]) {
+    const x = side * (ROAD + 0.6)
+    fixtures.add(cylinder(0.12, 6.4, x, 0, z, 8), { color: [0.2, 0.2, 0.2] })
+    fixtures.add(box(4.5, 0.14, 0.14, x - side * 2.2, 6.3, z), { color: [0.2, 0.2, 0.2] })
+    signalHead(x - side * 3.4, z, facing)
+    signalHead(x, z, facing)
+  }
+  return { hero, lanterns }
+}
+
+/**
+ * Paper lanterns, ribbed, with dark caps and a tassel, hanging on cords from their wire; they sway, each on its own
+ * beat, about where the cord meets the wire.
+ */
+function createLanterns(list) {
+  const parts = new Batch({ paper: [0] }, ['uv'])
+  parts.add(new THREE.SphereGeometry(0.3, 14, 10).scale(1, 1.3, 1).translate(0, -0.74, 0), { paper: [1] })
+  parts.add(box(0.012, 0.34, 0.012, 0, -0.34, 0))
+  parts.add(cylinder(0.14, 0.07, 0, -0.39, 0, 10))
+  parts.add(cylinder(0.14, 0.07, 0, -1.15, 0, 10))
+  parts.add(box(0.03, 0.24, 0.03, 0, -1.4, 0))
+  const geometry = parts.merge()
+  const tints = new Float32Array(list.length * 4)
+  const hangs = new Float32Array(list.length * 4)
+  list.forEach(({ at, tint, brightness, phase }, i) => {
+    tints.set([tint.r, tint.g, tint.b, brightness], i * 4)
+    hangs.set([at.x, at.y, at.z, phase], i * 4)
+  })
+  geometry.setAttribute('lantern', new THREE.InstancedBufferAttribute(tints, 4))
+  geometry.setAttribute('hang', new THREE.InstancedBufferAttribute(hangs, 4))
+
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.7 })
+  material.name = 'Lanterns'
+  const paper = attribute('paper', 'float')
+  const lantern = attribute('lantern', 'vec4') // color, brightness
+  const hang = attribute('hang', 'vec4') // where its cord meets the wire, its swing's phase
+  const phase = hang.w
+  const v = uv()
+  const ribs = band(abs(fract(v.x.mul(14)).sub(0.5)), 0.42)
+  const ends = smoothstep(0.12, 0.2, v.y).mul(smoothstep(0.88, 0.8, v.y))
+  material.colorNode = mix(vec3(0.03, 0.022, 0.018), lantern.rgb.mul(0.3), paper)
+  material.emissiveNode = lantern.rgb.mul(lantern.w).mul(ribs.mul(0.6).add(0.4)).mul(ends).mul(paper).mul(1.6)
+  // swinging along the street, and a little across it, about where the cord meets the wire; the instance's transform
+  // is already applied
+  const along = sin(clock.mul(1.1).add(phase)).mul(0.08).add(sin(clock.mul(2.3).add(phase.mul(2))).mul(0.02))
+  const across = sin(clock.mul(0.8).add(phase.mul(1.7))).mul(0.04)
+  material.positionNode = Fn(() => {
+    const p = positionLocal.sub(hang.xyz)
+    const [ca, sa, cb, sb] = [cos(along), sin(along), cos(across), sin(across)]
+    const swung = vec3(p.x, p.y.mul(ca).sub(p.z.mul(sa)), p.y.mul(sa).add(p.z.mul(ca)))
+    return vec3(swung.x.mul(cb).sub(swung.y.mul(sb)), swung.x.mul(sb).add(swung.y.mul(cb)), swung.z).add(hang.xyz)
+  })()
+
+  const lanterns = new THREE.InstancedMesh(geometry, material, list.length)
+  const matrix = new THREE.Matrix4()
+  const upright = new THREE.Quaternion()
+  const scale = new THREE.Vector3()
+  list.forEach(({ at, size }, i) => lanterns.setMatrixAt(i, matrix.compose(at, upright, scale.setScalar(size))))
+  lanterns.computeBoundingSphere()
+  lanterns.name = 'Lanterns'
+  return lanterns
+}
+
+/* ── Traffic ── */
+
+/** A route through `points` [x, z]: its length, and the position and heading `s` meters along it. */
+function route(points) {
+  const lengths = [0]
+  for (let k = 1; k < points.length; k++) {
+    lengths.push(lengths[k - 1] + Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]))
+  }
+  const length = lengths.at(-1)
+  const at = (s) => {
+    s = ((s % length) + length) % length
+    let k = 1
+    while (lengths[k] < s) k++
+    const [a, b] = [points[k - 1], points[k]]
+    const t = (s - lengths[k - 1]) / (lengths[k] - lengths[k - 1])
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
+    const d = Math.hypot(dx, dz)
+    return { x: a[0] + dx * t, z: a[1] + dz * t, dx: dx / d, dz: dz / d }
+  }
+  return { length, at }
+}
+
+// points around a quarter turn of radius r about (cx, cz), from angle a0 to a1
+const turn = (cx, cz, r, a0, a1) =>
+  Array.from({ length: 13 }, (_, i) => {
+    const a = a0 + ((a1 - a0) * i) / 12
+    return [cx + r * Math.cos(a), cz + r * Math.sin(a)]
+  })
+
+const FAR_LANE = CROSS - 2.75 // the cross street's westbound lane
+const RADIUS = 3.5
+// toward the camera, turning off right into the cross street before reaching it; and out of the cross street, turning
+// right and driving away
+const ROUTES = [
+  route([[-LANE, END + 10], ...turn(-LANE - RADIUS, FAR_LANE - RADIUS, RADIUS, 0, Math.PI / 2), [-200, FAR_LANE]]),
+  route([[200, FAR_LANE], ...turn(LANE + RADIUS, FAR_LANE - RADIUS, RADIUS, Math.PI / 2, Math.PI), [LANE, END + 10]]),
+]
+
+// A car's parts, by the `part` attribute of its vertices.
+const PART = { paint: 0, glass: 1, tire: 2, nose: 3, tail: 4, sign: 5, trim: 6, rim: 7, under: 8 }
+const ARCH = 0.41 // the wheel arches' radius
+
+/**
+ * Body plans, facing +z: length, half-widths of the body and the roof, the axles' z and the wheels' radius, the
+ * belt's height and the greenhouse's height over it along z, front to back, the side windows' span and pillars, and
+ * the door gaps. A hatch carries its rear window in the tail.
+ */
+const CAR_PLANS = {
+  sedan: {
+    length: 4.6,
+    half: 0.9,
+    roof: 0.66,
+    axles: [1.4, -1.32],
+    wheel: 0.33,
+    belt: [
+      [2.3, 0.74],
+      [1.1, 0.9],
+      [-1.5, 0.98],
+      [-2.3, 0.92],
+    ],
+    cabin: [
+      [1.08, 0],
+      [0.26, 0.5],
+      [-0.86, 0.5],
+      [-1.56, 0],
+    ],
+    windows: [1.08, -1.14],
+    pillars: [[-0.37, -0.25]],
+    gaps: [0.97, -0.31, -0.9],
+    hatch: false,
+  },
+  van: {
+    length: 4.8,
+    half: 0.93,
+    roof: 0.76,
+    axles: [1.5, -1.46],
+    wheel: 0.34,
+    belt: [
+      [2.4, 0.8],
+      [1.55, 1.0],
+      [-2.4, 1.04],
+    ],
+    cabin: [
+      [1.62, 0],
+      [0.7, 0.8],
+      [-2.1, 0.8],
+      [-2.4, 0.66],
+    ],
+    windows: [1.62, -1.98],
+    pillars: [
+      [-0.09, 0.03],
+      [-1.22, -1.12],
+    ],
+    gaps: [1.07, -0.03, -1.0],
+    hatch: true,
+  },
+}
+const planOf = (kind) => CAR_PLANS[kind === 'van' ? 'van' : 'sedan']
+
+/** The value of a table of [z, value], front to back, at z: linear between its points, held past its ends. */
+function along(table, z) {
+  if (z >= table[0][0]) return table[0][1]
+  for (let k = 1; k < table.length; k++) {
+    if (z >= table[k][0]) {
+      const [[z0, v0], [z1, v1]] = [table[k - 1], table[k]]
+      return v0 + ((v1 - v0) * (z - z0)) / (z1 - z0)
+    }
+  }
+  return table.at(-1)[1]
+}
+
+// the top of the flat nose or tail, at z = ±length / 2
+const capTop = (plan, z) => along(plan.belt, z) - 0.06
+
+/**
+ * The right half of the car's cross-section at z, from the underbody's middle up the side to the roof's: the sill
+ * rising over the wheels' arches, the side bulging a little below the belt, the greenhouse leaning in to the roof.
+ * Toward the ends the body narrows, its top drops and its bottom lifts, rounding the nose and tail.
+ */
+function section(plan, z) {
+  const end = Math.max(0, 0.32 - (plan.length / 2 - Math.abs(z))) / 0.32
+  const w = plan.half * (1 - 0.07 * end * end)
+  let y0 = 0.2 + 0.12 * end * end
+  for (const axle of plan.axles) {
+    const d = Math.abs(z - axle)
+    if (d <= ARCH) y0 = Math.max(y0, plan.wheel + Math.sqrt(ARCH * ARCH - d * d))
+  }
+  const y1 = along(plan.belt, z) - 0.06 * end * end
+  const g = along(plan.cabin, z)
+  const k = Math.min(1, g / 0.25)
+  const shoulder = w - 0.07
+  return [
+    [0, y0],
+    [w - 0.1, y0],
+    [w - 0.01, Math.min(Math.max(y0 + 0.05, 0.34), y1 - 0.12)],
+    [w + 0.015, Math.min(Math.max(y0 + 0.07, 0.58), y1 - 0.1)],
+    [w - 0.005, y1 - 0.07],
+    [shoulder, y1],
+    [shoulder + (plan.roof + 0.03 - shoulder) * k, y1 + Math.max(g - 0.06, 0)],
+    [plan.roof - 0.05 * k, y1 + g],
+    [0, y1 + g + 0.035],
+  ]
+}
+
+/** The part of the body between stations z0 and z1, on segment `j` of the right half of the cross-section. */
+function bodyPart(plan, j, z0, z1) {
+  const z = (z0 + z1) / 2
+  const between = ([a, b]) => z >= Math.min(a, b) && z <= Math.max(a, b)
+  // the windshield rises from a to b, the rear window falls from c to d
+  const [a, b, c, d] = plan.cabin.map(([at]) => at)
+  if (j === 0) return PART.under
+  if (j === 1) return PART.trim
+  if (j <= 4) return plan.gaps.some((gap) => Math.abs(z - gap) < 0.009) ? PART.under : PART.paint
+  if (j === 5) {
+    const open = Math.min(along(plan.cabin, z0), along(plan.cabin, z1)) > 0.12
+    if (!open || !between(plan.windows)) return PART.paint
+    return plan.pillars.some(between) ? PART.trim : PART.glass
+  }
+  if (j === 7 && (between([a, b]) || (!plan.hatch && between([c, d])))) return PART.glass
+  return PART.paint
+}
+
+/**
+ * The car's shell: cross-sections lofted along its length, smooth, each face tagged with its part; then the flat nose
+ * and tail closing it. Geometries by part.
+ */
+function carBody(plan) {
+  const half = plan.length / 2
+  const stations = [-half, half]
+  for (let z = -half; z < half; z += 0.15) stations.push(z)
+  for (const d of [0.03, 0.08, 0.16, 0.26]) stations.push(half - d, d - half)
+  for (const axle of plan.axles) {
+    for (const d of [0, 0.12, 0.22, 0.3, 0.35, 0.38, ARCH, ARCH + 0.01]) stations.push(axle - d, axle + d)
+  }
+  for (const gap of plan.gaps) stations.push(gap - 0.009, gap + 0.009)
+  for (const pillar of plan.pillars) stations.push(...pillar)
+  stations.push(...plan.windows, ...plan.belt.map(([z]) => z), ...plan.cabin.map(([z]) => z))
+  const zs = stations
+    .filter((z) => Math.abs(z) <= half)
+    .sort((a, b) => b - a)
+    .filter((z, i, all) => i === 0 || all[i - 1] - z > 0.004)
+
+  // each section mirrored into a ring: up the right side, over the roof, down the left
+  const rings = zs.map((z) => {
+    const right = section(plan, z)
+    const left = right.slice(1, -1).reverse().map(([x, y]) => [-x, y])
+    return [...right, ...left].map(([x, y]) => [x, y, z])
+  })
+  const around = rings[0].length
+  const segments = around / 2 // on each side
+  const shell = new THREE.BufferGeometry()
+  shell.setAttribute('position', new THREE.Float32BufferAttribute(rings.flat(2), 3))
+  const index = []
+  const parts = []
+  for (let i = 0; i < zs.length - 1; i++) {
+    for (let p = 0; p < around; p++) {
+      const a = i * around + p
+      const b = i * around + ((p + 1) % around)
+      index.push(a, a + around, b, b, a + around, b + around)
+      const part = bodyPart(plan, p < segments ? p : around - 1 - p, zs[i], zs[i + 1])
+      parts.push(part, part)
+    }
+  }
+  shell.setIndex(index)
+  shell.computeVertexNormals()
+
+  // the shell's triangles sorted into one geometry for each part, keeping its smooth normals
+  const position = shell.attributes.position.array
+  const normal = shell.attributes.normal.array
+  const byPart = new Map()
+  parts.forEach((part, t) => {
+    if (!byPart.has(part)) byPart.set(part, { position: [], normal: [] })
+    const into = byPart.get(part)
+    for (const v of index.slice(t * 3, t * 3 + 3)) {
+      into.position.push(position[v * 3], position[v * 3 + 1], position[v * 3 + 2])
+      into.normal.push(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2])
+    }
+  })
+  const geometries = [...byPart].map(([part, arrays]) => {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(arrays.position, 3))
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(arrays.normal, 3))
+    return [part, geometry]
+  })
+  shell.dispose()
+
+  // the nose and the tail: fans over the first and last rings
+  for (const [ring, part, facing] of [
+    [rings[0], PART.nose, 1],
+    [rings.at(-1), PART.tail, -1],
+  ]) {
+    const center = ring.reduce((sum, [x, y]) => [sum[0] + x / around, sum[1] + y / around], [0, 0])
+    const cap = []
+    for (let p = 0; p < around; p++) {
+      const [a, b] = [ring[p], ring[(p + 1) % around]]
+      cap.push(center[0], center[1], a[2], ...(facing > 0 ? [...a, ...b] : [...b, ...a]))
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3))
+    geometry.computeVertexNormals()
+    geometries.push([part, geometry])
+  }
+  return geometries
+}
+
+/** A tire, rounded at its shoulders, its axis along x, centered on the origin. */
+function tire(radius, width) {
+  const profile = [
+    [radius * 0.62, -width / 2],
+    [radius * 0.9, -width / 2 - 0.004],
+    [radius * 0.98, -width * 0.42],
+    [radius, -width * 0.2],
+    [radius, width * 0.2],
+    [radius * 0.98, width * 0.42],
+    [radius * 0.9, width / 2 + 0.004],
+    [radius * 0.62, width / 2],
+  ].map(([r, y]) => new THREE.Vector2(r, y))
+  return new THREE.LatheGeometry(profile, 18).rotateZ(Math.PI / 2)
+}
+
+/** A car's shell, wheels, wheel wells, mirrors and, on a taxi, its roof sign, 4.6-4.8 m long facing +z. */
+function carGeometry(kind) {
+  const plan = planOf(kind)
+  const batch = new Batch({ part: [PART.paint] })
+  // the shell comes unindexed, so the rest is too
+  const add = (geometry, part) => batch.add(geometry.index ? geometry.toNonIndexed() : geometry, { part: [part] })
+  for (const [part, geometry] of carBody(plan)) add(geometry, part)
+  // the wells, dark behind the wheels and the arches
+  add(box(2 * (plan.half - 0.24), 0.56, plan.length - 0.5, 0, 0.2, 0), PART.under)
+  const track = plan.half - 0.15
+  for (const axle of plan.axles) {
+    for (const side of [-1, 1]) {
+      add(tire(plan.wheel, 0.22).translate(side * track, plan.wheel, axle), PART.tire)
+      const rim = cylinder(plan.wheel * 0.64, 0.02, 0, -0.01, 0, 18).rotateZ(Math.PI / 2)
+      add(rim.translate(side * (track + 0.1), plan.wheel, axle), PART.rim)
+    }
+  }
+  // the mirrors, at the foot of the windshield
+  const [front] = plan.cabin[0]
+  const belt = along(plan.belt, front - 0.15)
+  for (const side of [-1, 1]) {
+    add(box(0.2, 0.11, 0.09, side * (plan.half + 0.06), belt + 0.02, front - 0.15), PART.paint)
+  }
+  if (kind === 'taxi') {
+    const roof = along(plan.belt, -0.3) + along(plan.cabin, -0.3) + 0.03
+    add(box(0.58, 0.17, 0.24, 0, roof, -0.3), PART.sign)
+  }
+  return batch.merge()
+}
+
+/**
+ * Paint picked by instance over a clear coat that SSR mirrors, dark glass, black trim and tires, alloy rims with five
+ * spokes; the nose's headlights, daytime strip, grille and plate, the tail's lights, light bar and plate, and on a
+ * hatch its rear window; a taxi's lit roof sign.
+ */
+function createCarMaterial(kind) {
+  const plan = planOf(kind)
+  const half = plan.length / 2
+  const material = new THREE.MeshStandardNodeMaterial()
+  material.name = 'Cars'
+  const part = attribute('part', 'float')
+  const is = (k) => step(abs(part.sub(k)), 0.5)
+  const within = (v, a, b) => step(a, v).mul(step(v, b))
+  const p = positionGeometry
+  const across = abs(p.x)
+  const shade = rnd(attribute('instanceSeed', 'float'), 3, 1)
+  const paint =
+    kind === 'taxi'
+      ? vec3(0.6, 0.38, 0.04)
+      : ladder(
+          shade,
+          [
+            [0.3, vec3(0.02)],
+            [0.5, vec3(0.5)],
+            [0.65, vec3(0.25, 0.02, 0.02)],
+            [0.8, vec3(0.03, 0.07, 0.16)],
+          ],
+          vec3(0.18),
+        )
+
+  // the nose
+  const nose = capTop(plan, half)
+  const head = within(across, 0.42, plan.half - 0.14).mul(within(p.y, nose - 0.12, nose - 0.045)).mul(is(PART.nose))
+  const strip = within(across, 0.4, plan.half - 0.12).mul(within(p.y, nose - 0.155, nose - 0.14)).mul(is(PART.nose))
+  const slats = step(0.5, fract(p.y.mul(28)))
+  const grille = within(across, 0, 0.34).mul(within(p.y, nose - 0.26, nose - 0.05)).mul(is(PART.nose))
+  const intake = within(across, 0, 0.62).mul(within(p.y, 0.33, 0.37)).mul(is(PART.nose))
+  // the tail
+  const top = capTop(plan, -half)
+  const tail = within(across, 0.36, plan.half - 0.1).mul(within(p.y, top - 0.16, top - 0.05)).mul(is(PART.tail))
+  const bar = within(across, 0, plan.half - 0.1).mul(within(p.y, top - 0.115, top - 0.095)).mul(is(PART.tail))
+  const window = within(across, 0, plan.roof - 0.06).mul(step(top + 0.08, p.y)).mul(is(PART.tail))
+  const hatch = plan.hatch ? window : float(0)
+  const plate = within(across, 0, 0.25)
+    .mul(is(PART.nose).mul(within(p.y, 0.39, 0.5)).add(is(PART.tail).mul(within(p.y, top - 0.38, top - 0.27))))
+  // the rims' spokes, about whichever axle the vertex is nearer
+  const axle = select(p.z.greaterThan(0), float(plan.axles[0]), float(plan.axles[1]))
+  const hub = vec2(p.z.sub(axle), p.y.sub(plan.wheel))
+  const spoke = step(0.55, atan(hub.y, hub.x).mul(5).cos()).max(step(hub.length(), 0.06))
+  const alloy = spoke.max(step(plan.wheel * 0.55, hub.length()))
+
+  const dark = max(max(head, grille), max(intake, max(tail, hatch)))
+  let base = mix(paint, vec3(0.012), dark)
+  base = mix(base, vec3(0.08), grille.mul(slats))
+  base = mix(base, vec3(0.55), plate)
+  base = mix(base, vec3(0.01), max(is(PART.glass), is(PART.under)))
+  base = mix(base, vec3(0.02), max(is(PART.tire), is(PART.trim)))
+  base = mix(base, mix(vec3(0.015), vec3(0.6), alloy), is(PART.rim))
+  material.colorNode = base
+  const painted = max(is(PART.paint), is(PART.nose).add(is(PART.tail)).mul(dark.oneMinus()).mul(plate.oneMinus()))
+  const glassy = max(is(PART.glass), hatch)
+  const rubber = max(is(PART.tire), is(PART.under))
+  material.roughnessNode = mix(mix(mix(0.22, 0.14, glassy), 0.85, rubber), 0.3, is(PART.rim))
+  material.metalnessNode = painted.mul(0.5).add(is(PART.rim).mul(alloy))
+  // the clear coat and the glass mirror the street for SSR
+  material.userData.mirror = painted.mul(0.3).add(glassy.mul(0.3)).add(is(PART.rim).mul(alloy).mul(0.3))
+  material.emissiveNode = vec3(1, 0.92, 0.8)
+    .mul(head.mul(28).add(strip.mul(8)))
+    .add(vec3(1, 0.04, 0.02).mul(tail.mul(9).add(bar.mul(4))))
+    .add(vec3(1, 0.95, 0.85).mul(plate.mul(0.4)))
+    .add(vec3(1, 0.75, 0.25).mul(is(PART.sign).mul(4)))
+  return material
+}
+
+/** Cars on the routes, with head lights that light the road ahead and tail lights that glow red on it. */
+function createTraffic() {
+  const next = random(41)
+  const kinds = ['sedan', 'sedan', 'taxi', 'van']
+  const cars = []
+  for (const [r, { length }] of ROUTES.entries()) {
+    for (let s = next() * 20; s < length - 15; s += 18 + next() * 30) {
+      cars.push({ route: ROUTES[r], offset: s, kind: pick(kinds, next), speed: 8 })
+    }
+  }
+  const meshes = {}
+  for (const kind of new Set(kinds)) {
+    const mine = cars.filter((car) => car.kind === kind)
+    const geometry = carGeometry(kind)
+    geometry.setAttribute(
+      'instanceSeed',
+      new THREE.InstancedBufferAttribute(new Float32Array(mine.map(() => Math.floor(next() * 1000))), 1),
+    )
+    const mesh = new THREE.InstancedMesh(geometry, createCarMaterial(kind), mine.length)
+    mesh.name = 'Traffic'
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.frustumCulled = false
+    mine.forEach((car, i) => Object.assign(car, { mesh, index: i }))
+    meshes[kind] = mesh
+  }
+  const group = new THREE.Group()
+  group.name = 'Traffic'
+  group.add(...Object.values(meshes))
+  for (const car of cars) {
+    car.head = new THREE.SpotLight('#fff1dc', 500, 34, 0.42, 0.6, 2)
+    car.tail = new THREE.PointLight('#ff1a0a', 4, 6, 2)
+    group.add(car.head, car.head.target, car.tail)
+  }
+  const dummy = new THREE.Object3D()
+  const update = (t) => {
+    for (const car of cars) {
+      const { x, z, dx, dz } = car.route.at(car.offset + car.speed * t)
+      dummy.position.set(x, 0, z)
+      dummy.rotation.set(0, Math.atan2(dx, dz), 0)
+      dummy.updateMatrix()
+      car.mesh.setMatrixAt(car.index, dummy.matrix)
+      car.head.position.set(x + dx * 2.4, 0.7, z + dz * 2.4)
+      car.head.target.position.set(x + dx * 16, 0, z + dz * 16)
+      car.tail.position.set(x - dx * 2.7, 0.6, z - dz * 2.7)
+    }
+    for (const mesh of Object.values(meshes)) mesh.instanceMatrix.needsUpdate = true
+  }
+  update(0)
+  return { group, update }
+}
+
+/* ── Rain ── */
+
+/**
+ * Streaks falling through the view, lit by the nearest lights: each a quad stretched along its fall and turned to face
+ * the camera, at least a pixel wide, fading with distance and hidden behind the scene's depth. Out of focus, while the
+ * depth of field is on, a drop spreads wider and fainter, as the lens would draw it.
+ */
+function createRain(glowPoints, cone, depth, defocused) {
+  const next = random(5)
+  const corners = [
+    [-1, 0],
+    [1, 0],
+    [1, 1],
+    [-1, 1],
+  ]
+  const positions = new Float32Array(RAIN_DROPS * 12)
+  const cornerData = new Float32Array(RAIN_DROPS * 8)
+  const drops = new Float32Array(RAIN_DROPS * 16)
+  const index = new Uint32Array(RAIN_DROPS * 6)
+  for (let i = 0; i < RAIN_DROPS; i++) {
+    const drop = [(next() - 0.5) * 30, 5 - next() * 80, next(), 0.7 + next() * 0.6]
+    for (let c = 0; c < 4; c++) {
+      cornerData.set(corners[c], (i * 4 + c) * 2)
+      drops.set(drop, (i * 4 + c) * 4)
+    }
+    index.set([0, 1, 2, 0, 2, 3].map((k) => i * 4 + k), i * 6)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('corner', new THREE.BufferAttribute(cornerData, 2))
+  geometry.setAttribute('drop', new THREE.BufferAttribute(drops, 4))
+  geometry.setIndex(new THREE.BufferAttribute(index, 1))
+
+  const material = new THREE.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  })
+  material.name = 'Rain'
+  const drop = attribute('drop', 'vec4') // x, z, phase, size
+  const corner = attribute('corner', 'vec2') // across, along
+  const HEIGHT = 26
+  const fall = vec3(0.12, -1, 0.05).normalize()
+  const head = vec3(drop.x, fract(drop.z.sub(clock.mul(9 / HEIGHT))).mul(HEIGHT), drop.y)
+  const center = head.sub(fall.mul(corner.y.mul(drop.w.mul(0.6))))
+  const distance = cameraPosition.distance(center)
+  const blur = float(FOCUS).div(distance).oneMinus().abs().min(4).mul(defocused)
+  const width = max(drop.w.mul(0.006), distance.mul(0.0012)).add(distance.mul(blur).mul(0.0008))
+  const side = cameraPosition.sub(center).normalize().cross(fall).normalize()
+  material.positionNode = center.add(side.mul(corner.x.mul(width)))
+
+  // light from the lamps and signs near each drop, and from the hero lamp in its cone
+  const points = glowPoints.slice(0, 24)
+  const [apex, coneTint, coneStrength] = [vec3(...cone.position), vec3(...cone.tint), cone.strength]
+  const where = uniformArray(points.map(([x, y, z]) => new THREE.Vector4(x, y, z, 0)), 'vec4')
+  const tints = uniformArray(
+    points.map(([, , , tint, strength = 1]) => new THREE.Vector4(tint.r, tint.g, tint.b, strength)),
+    'vec4',
+  )
+  const light = Fn(() => {
+    const sum = vec3(0.004, 0.005, 0.007).toVar()
+    const toDrop = center.sub(apex)
+    const inCone = smoothstep(0.78, 0.87, toDrop.normalize().y.negate())
+    sum.addAssign(coneTint.mul(coneStrength).mul(inCone).div(toDrop.dot(toDrop).mul(0.04).add(1)))
+    Loop(points.length, ({ i }) => {
+      const d = where.element(i).xyz.distance(center)
+      const tint = tints.element(i)
+      sum.addAssign(tint.xyz.mul(tint.w).div(d.mul(d).mul(0.08).add(1)))
+    })
+    return sum
+  })().toVarying('vRainLight')
+  const fade = smoothstep(2, 7, distance).mul(smoothstep(60, 15, distance)).mul(drop.w.mul(0.0018).div(width))
+  const along = corner.y
+  const sceneZ = perspectiveDepthToViewZ(depth.sample(screenUV).r, cameraNear, cameraFar)
+  const visible = smoothstep(0, 0.4, positionView.z.sub(sceneZ))
+  const alpha = fade.toVarying('vRainFade').mul(along.oneMinus().mul(0.7).add(0.3)).mul(visible)
+  material.colorNode = vec4(light.mul(0.22), alpha)
+
+  const rain = new THREE.Mesh(geometry, material)
+  rain.name = 'Rain'
+  rain.frustumCulled = false
+  rain.renderOrder = 10
+  return rain
+}
+
+/* ── The scene ── */
+
+const rainAmount = uniform(1)
+const signalTime = uniform(0)
+const fixtureMaterial = createFixtureMaterial(signalTime)
+
+scene.add(createStreet(rainAmount))
+const city = createCity()
+scene.add(...city.meshes)
+const { hero, lanterns } = createFurniture(city.fixtures, city.lights)
+const fixtures = new THREE.Mesh(city.fixtures.merge(), fixtureMaterial)
+fixtures.name = 'Fixtures'
+fixtures.castShadow = fixtures.receiveShadow = true
+scene.add(fixtures, createLanterns(lanterns))
+// the hero lamp's diffuser, glowing in the hood's mouth: it casts no shadow, so the light passes through
+const diffuserGeometry = new Batch({ color: [0.2, 0.2, 0.2], glow: [0, 0, 0, 0] })
+diffuserGeometry.add(box(0.48, 0.04, 0.36, hero.x, hero.y - 0.36, hero.z), { glow: [...linear('#ffd2a0', 24), 0] })
+const diffuser = new THREE.Mesh(diffuserGeometry.merge(), fixtureMaterial)
+diffuser.name = 'Diffuser'
+scene.add(diffuser)
+
+// the lights: the shops' and the signs', the streetlights', the near ones casting shadows, and the hero streetlight
+// over the crossing
+const shadowed = []
+for (const { spot, position, color: tint, intensity, distance } of city.lights) {
+  const light = spot
+    ? new THREE.SpotLight(tint, intensity, distance, 1.05, 0.55, 2)
+    : new THREE.PointLight(tint, intensity, distance, 2)
+  light.position.set(...position)
+  if (spot) {
+    light.target.position.set(position[0] * 0.8, 0, position[2])
+    scene.add(light.target)
+    if (position[2] > -120) {
+      light.castShadow = true
+      light.shadow.mapSize.setScalar(1024)
+      light.shadow.camera.far = distance
+      light.shadow.bias = -0.0004
+      shadowed.push(light)
+    }
+  }
+  scene.add(light)
+}
+const heroLight = new THREE.PointLight('#ffbf80', 700, 40, 2)
+heroLight.position.copy(hero)
+heroLight.castShadow = true
+heroLight.shadow.mapSize.setScalar(2048)
+heroLight.shadow.camera.near = 0.1
+heroLight.shadow.camera.far = 40
+heroLight.shadow.bias = -0.003
+scene.add(heroLight)
+
+const traffic = createTraffic()
+scene.add(traffic.group)
+
+const rainGlow = [
+  ...STREETLIGHTS.slice(1, 5).map(([side, z, cool]) => [
+    side * (ROAD - 1.85),
+    6,
+    z,
+    new THREE.Color(cool ? '#dfe9ff' : '#ffb86a'),
+    2,
+  ]),
+  ...city.glowPoints.sort((a, b) => Math.abs(a[2] + 10) - Math.abs(b[2] + 10)),
+]
+
+// the godrays read the hero light's shadow map as they're built, so it must exist first
+renderer.render(scene, camera)
+
+/* ── Post-processing ── */
+
+const GLINT = 6 // the brightest the lit color goes for the effects that gather it, in linear units
+
+const pipeline = new THREE.RenderPipeline(renderer)
+const scenePass = pass(scene, camera)
+scenePass.name = 'Scene'
+// the lit color; the albedo, with the share of the color the surface emits; view normals; and motion, with the share
+// the surface mirrors and its roughness: four targets, 28 bytes a pixel
+scenePass.setMRT(
+  mrt({
+    output,
+    diffuseColor: vec4(diffuseColor.rgb, glowShare()),
+    normal: normalView,
+    surface: vec4(velocity, mirror(), roughness),
+  }),
+)
+scenePass.getTexture('diffuseColor').type = THREE.UnsignedByteType
+const sceneColor = scenePass.getTextureNode('output')
+const sceneAlbedo = scenePass.getTextureNode('diffuseColor')
+const sceneDepth = scenePass.getTextureNode('depth')
+const sceneNormal = scenePass.getTextureNode('normal')
+const sceneSurface = scenePass.getTextureNode('surface')
+// the lit color held under a ceiling, so the effects that gather light don't spread neon and headlights into blotches
+const sceneLight = convertToTexture(vec4(sceneColor.rgb.min(GLINT), 1))
+sceneLight.name = 'Clamped light'
+
+// screen-space reflections: one mirror ray a pixel, blurred by roughness
+const REACH = 400
+const mirrorShare = sceneSurface.b
+const reflections = ssr(sceneLight, sceneDepth, sceneNormal, {
+  metalnessNode: mirrorShare,
+  roughnessNode: sceneSurface.a,
+  camera,
+})
+reflections.quality.value = 1
+reflections.blurQuality = 3
+reflections.maxDistance.value = REACH
+reflections.thickness.value = 0.4
+// what a mirror shows where SSR finds nothing: the sky, weighed as SSR weighs what it finds, fading with the hit's
+// height over the surface and toward steep views
+const cameraWorld = uniform(camera.matrixWorld)
+const projectionInverse = uniform(camera.projectionMatrixInverse)
+const view = getViewPosition(screenUV, sceneDepth.sample(screenUV).r, projectionInverse).normalize()
+const normalHere = sceneNormal.sample(screenUV).xyz.normalize()
+const mirrorRay = reflect(view, normalHere)
+const reach = reflections.a.mul(mirrorRay.dot(normalHere)).div(REACH).oneMinus().clamp()
+const found = reach.mul(reach).mul(view.dot(mirrorRay).add(1).div(2)).mul(step(1e-3, reflections.a))
+const mirroredSky = skyGlow(cameraWorld.mul(vec4(mirrorRay, 0)).xyz.normalize()).mul(mirrorShare).mul(found.oneMinus())
+
+// screen-space GI and AO, their noise moving each frame for TRAA to average
+const gi = ssgi(sceneLight, sceneDepth, sceneNormal, camera)
+gi.useTemporalFiltering = true
+gi.sliceCount.value = 3
+gi.stepCount.value = 16
+gi.radius.value = 6
+gi.thickness.value = 0.6
+gi.expFactor.value = 1.5
+gi.aoIntensity.value = 1.6
+gi.giIntensity.value = 20
+
+// the hero streetlight's cone in the rain, ray-marched against its shadow map, then smoothed
+const beam = godrays(sceneDepth, camera, heroLight)
+beam.raymarchSteps.value = 80
+beam.resolutionScale = 1
+beam.density.value = 0.9
+beam.maxDensity.value = 0.8
+beam.distanceAttenuation.value = 2
+const beamSmooth = bilateralBlur(beam.getTextureNode(), 1, 4, 0.2)
+const BEAM = vec3(...linear('#ffbf80', 2.6))
+
+// The lit image in a target of its own, which TRAA resolves; the depth of field reads TRAA's image, the bloom and lens
+// that or the depth of field's. Each is built once and shared by every combination of effects.
+const lit = convertToTexture(vec4(0, 0, 0, 1))
+lit.name = 'Lit'
+const antialiased = traa(lit, sceneDepth, sceneSurface, camera).getTextureNode()
+// depth of field focused between the crossroads and the gate, blurring by a real lens's defocus, 1 - focus / distance:
+// the near crosswalk and its reflections most, the far city a little; given to dof() as a depth around a focus of 0
+const defocus = float(FOCUS).div(scenePass.getViewZNode().negate()).oneMinus().negate()
+const lensBlur = dof(antialiased, defocus, 0, 8, 3)
+// its image in a target, for the lens and the bloom to sample
+const focused = convertToTexture(lensBlur)
+focused.name = 'Focused'
+const glow = bloom(lit, 0.6, 0.5, 0.9)
+glow.smoothWidth.value = 0.6
+// a little chromatic aberration, only toward the frame's edges
+const fromCenter = screenUV.sub(0.5).mul(vec2(screenSize.x.div(screenSize.y), 1)).length()
+const lens = chromaticAberration(lit, smoothstep(0.45, 1.1, fromCenter).mul(0.1), vec2(0.5), 0.5)
+const vignette = mix(1, smoothstep(1.4, 0.4, fromCenter), 0.35)
+const grain = rand(screenUV.add(fract(clock.mul(0.618)))).sub(0.5).mul(0.05).add(1)
+
+// The rain in a pass of its own, added to the resolved image. TRAA jitters the scene's camera for the whole pipeline,
+// so the rain has a camera of its own, unjittered: its streaks have no motion for TRAA to follow, and drawn jittered
+// and unresolved they would shimmer.
+const rainCamera = camera.clone()
+const rainDefocus = uniform(1)
+const rainCone = { position: hero.toArray(), tint: new THREE.Color('#ffbf80').toArray(), strength: 8 }
+const rain = createRain(rainGlow, rainCone, sceneDepth, rainDefocus)
+const rainScene = new THREE.Scene()
+rainScene.add(rain)
+const rainPass = pass(rainScene, rainCamera)
+rainPass.name = 'Rain'
+
+/** The lit color with the shading effects in `on`. */
+function composite(on) {
+  let rgb = sceneColor.rgb
+  if (on.SSGI) {
+    // occlusion and bounce light on what the surfaces reflect, not on what they emit
+    const glowing = sceneAlbedo.a
+    const bounce = sceneAlbedo.rgb.mul(gi.getGINode().rgb).mul(glowing.oneMinus())
+    rgb = rgb.mul(mix(gi.getAONode().r, 1, glowing)).add(bounce)
+  }
+  // the reflection replaces the share of the surface's color it mirrors; the sky where SSR finds nothing
+  if (on.SSR) rgb = rgb.mul(mirrorShare.mul(found).oneMinus()).add(reflections.rgb).add(mirroredSky)
+  if (on.Godrays) rgb = rgb.add(BEAM.mul(beamSmooth.r))
+  return vec4(rgb, 1)
+}
+
+/* ── Effects, for webgpu-trace and the GUI ── */
+
+const enabled = {
+  SSR: true,
+  SSGI: true,
+  Shadows: true,
+  Godrays: true,
+  'Depth of field': true,
+  Rain: true,
+  Bloom: true,
+}
+
+// each combination's nodes are built once, so switching back and forth builds nothing new
+const outputs = new Map()
+function build(on) {
+  const color = composite(on)
+  const sharp = on['Depth of field'] ? focused : antialiased
+  let out = lens
+  if (on.Rain) out = out.add(vec4(rainPass.getTextureNode().rgb, 0))
+  if (on.Bloom) out = out.add(glow)
+  return { color, sharp, out: vec4(out.rgb.mul(vignette).mul(grain), 1) }
+}
+
+function updatePipeline() {
+  const key = ['SSR', 'SSGI', 'Godrays', 'Depth of field', 'Rain', 'Bloom'].filter((name) => enabled[name]).join()
+  if (!outputs.has(key)) outputs.set(key, build(enabled))
+  const { color, sharp, out } = outputs.get(key)
+  lit.node = color
+  glow.inputNode = sharp
+  lens.textureNode = sharp
+  rainDefocus.value = enabled['Depth of field'] ? 1 : 0
+  pipeline.outputNode = out
+  pipeline.needsUpdate = true
+}
+updatePipeline()
+
+const apply = {
+  SSR: updatePipeline,
+  SSGI: updatePipeline,
+  // the hero's cube map keeps rendering for the godrays; only its light ignores it
+  Shadows: (on) => {
+    shadowed.forEach((light) => (light.castShadow = on))
+    heroLight.shadow.intensity = on ? 1 : 0
+  },
+  Godrays: updatePipeline,
+  'Depth of field': updatePipeline,
+  Rain: (on) => {
+    rainAmount.value = on ? 1 : 0
+    updatePipeline()
+  },
+  Bloom: updatePipeline,
+}
+const gui = new GUI({ title: 'Effects' }).close()
+for (const name of Object.keys(enabled)) gui.add(enabled, name).onChange(apply[name])
+
+/** Switches for each effect, which webgpu-trace times on against off; the GUI follows them. */
+export const effects = Object.fromEntries(
+  Object.keys(enabled).map((name) => [
+    name,
+    (on) => {
+      enabled[name] = on
+      apply[name](on)
+      gui.controllersRecursive().forEach((controller) => controller.updateDisplay())
+    },
+  ]),
+)
+
+addEventListener('resize', () => {
+  for (const view of [camera, rainCamera]) {
+    view.aspect = innerWidth / innerHeight
+    view.updateProjectionMatrix()
+  }
+  renderer.setSize(innerWidth, innerHeight)
+})
+
+let frame = 0
+renderer.setAnimationLoop(() => {
+  const t = frame++ / 60
+  clock.value = t
+  traffic.update(t)
+  signalTime.value = t % 24
+  pipeline.render()
+  stats.update()
+  // stats-gl reads the GPU time from renderer.info, which these fill
+  if (timed) {
+    renderer.resolveTimestampsAsync('render')
+    renderer.resolveTimestampsAsync('compute')
+  }
+})
+    </script>
+  </body>
+</html>
