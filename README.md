@@ -3,6 +3,7 @@
 ## Requirements
 
 - **macOS** with **Xcode**, for Instruments' `xctrace`. Install it from the [App Store](https://apps.apple.com/app/xcode/id497799835), then open it once to accept its license.
+- Or **Windows**, or **Linux** with a Vulkan driver, where WebGPU timestamp queries time the passes, without the Shaders, Limits and Heatmaps sections.
 - **Node.js** 22.15 or newer.
 - For the Shaders and Heatmaps sections: an M3 chip or later, macOS 27 and Developer Mode enabled  (`sudo DevToolsSecurity -enable`).
 
@@ -14,7 +15,7 @@ Run it in your project's folder, with the page's path:
 npx webgpu-trace index.html
 ```
 
-No dev server is needed. It records the page with Instruments and prints the report in your terminal:
+No dev server is needed. It times the GPU with Instruments, or WebGPU timestamp queries on Windows and Linux, and prints the report in your terminal:
 
 <img width="600" src=".github/screenshot.png" alt="The report webgpu-trace prints in the terminal">
 
@@ -40,8 +41,8 @@ Each run saves the report as a page, a `.html` with full heatmaps and interactiv
 
 Beside it:
 
-- a `.trace`, to open in Instruments.
-- a `.gputrace` to open in Xcode's Metal Debugger: its  shader profiler costs each shader, and each line of it.
+- on macOS, a `.trace`, to open in Instruments.
+- on macOS, a `.gputrace` to open in Xcode's Metal Debugger: its  shader profiler costs each shader, and each line of it.
 - a Chrome trace, a `.json` to open in Chrome DevTools' Performance panel or in [Perfetto](https://ui.perfetto.dev).
 - the page's screenshot, a `.png`, and if the shaders are profiled, their heatmaps, in a `.heatmaps` folder.
 
@@ -80,7 +81,7 @@ each one costs. Declare the effects in one of three ways:
 | `--toggle-rounds=n` | 3 | Times each effect is switched off and on in one recording. |
 | `--hide=name,name` | | Also costs the visibility of these three.js objects. |
 | `--out=file` | `/tmp/<page>-<date>.trace` | Where to save the trace, with the captures beside it. None of them may exist yet. |
-| `--gpu-clock` | off | Samples the GPU's clock with `powermetrics`, through sudo, which asks for your password once. The report then warns when the clock held the fps back. |
+| `--gpu-clock` | off | macOS only. Samples the GPU's clock with `powermetrics`, through sudo, which asks for your password once. The report then warns when the clock held the fps back. |
 | `--size=WxH` | a maximized Chrome tab | The window in CSS pixels. |
 | `--pixel-ratio=n` | the screen's | The page's `devicePixelRatio`. |
 | `--timeout=s` | 120 | Longest wait for the page to load, or for a block of frames. |

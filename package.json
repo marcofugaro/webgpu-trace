@@ -17,6 +17,10 @@
     "xctrace",
     "metal",
     "macos",
+    "windows",
+    "d3d12",
+    "linux",
+    "vulkan",
     "cli"
   ],
   "homepage": "https://github.com/marcofugaro/webgpu-trace#readme",
@@ -49,6 +53,8 @@
     "node": ">=22.15"
   },
   "os": [
-    "darwin"
+    "darwin",
+    "win32",
+    "linux"
   ]
 }

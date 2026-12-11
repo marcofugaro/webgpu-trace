@@ -284,7 +284,7 @@ export const glossary = [
 
 // what holds each pass of 3% of the frame or more back, from the GPU's counters as the page ran
 export const limits = {
-  detail: "what holds each pass back, from the GPU's counters as the page ran",
+  detail: "what holds each pass back, from the GPU's counters as the page ran · macOS only",
   rows: [
     {
       pass: 'Scene → output',
@@ -484,7 +484,7 @@ export const flags = [
     '/tmp/<page>-<date>.trace',
     'Where to save the trace, with its Chrome trace, .gputrace, screenshot and heatmaps beside it.',
   ],
-  ['--gpu-clock', 'off', "Samples the GPU's clock with powermetrics, through sudo."],
+  ['--gpu-clock', 'off', "macOS only. Samples the GPU's clock with powermetrics, through sudo."],
   ['--size=WxH', 'a maximized Chrome tab', 'The window in CSS pixels.'],
   ['--pixel-ratio=n', "the screen's DPI", "The page's devicePixelRatio."],
   ['--timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],

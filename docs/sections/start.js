@@ -32,8 +32,9 @@ export function mount(el) {
       name: 'Get started',
       detail: 'what it needs, how to run it, and the flags it takes',
       lede:
-        "One command in your project's folder, with the page's path. No dev server needed: it records a trace " +
-        'with Instruments and prints the report right in your terminal.',
+        "One command in your project's folder, with the page's path. No dev server needed: it times the GPU " +
+        'with Instruments, or WebGPU timestamp queries on Windows and Linux, and prints the report right in your ' +
+        'terminal.',
     }),
   )
 
@@ -54,9 +55,17 @@ export function mount(el) {
           </li>
           <li style="--i:1">
             <span class="start-tick" aria-hidden="true">✔</span>
+            <div>
+              Or <strong>Windows</strong>, or <strong>Linux</strong> with a Vulkan driver, where WebGPU timestamp queries
+              time the passes.
+              <span class="dim">Without the Shaders, Limits and Heatmaps sections.</span>
+            </div>
+          </li>
+          <li style="--i:2">
+            <span class="start-tick" aria-hidden="true">✔</span>
             <div><strong>Node.js</strong> 22.15 or newer.</div>
           </li>
-          <li class="start-opt" style="--i:2">
+          <li class="start-opt" style="--i:3">
             <span class="start-tick" aria-hidden="true">◆</span>
             <div>
               <span class="start-tag">to profile shaders</span> An <strong>M3</strong> or later,
@@ -168,8 +177,9 @@ export function mount(el) {
         <span class="start-note" aria-hidden="true">›</span>
         <div>
           <strong>Captures</strong>
-          <span class="dim">Beside the trace, each run saves a <code>.gputrace</code> of one frame for Xcode's Metal
-          Debugger, a Chrome trace for DevTools or Perfetto, the page's screenshot and its heatmaps.</span>
+          <span class="dim">Each run saves a Chrome trace for DevTools or Perfetto and the page's screenshot. On macOS,
+          also a <code>.trace</code> for Instruments, a <code>.gputrace</code> of one frame for Xcode's Metal Debugger
+          and the heatmaps.</span>
         </div>
       </li>
     </ul>

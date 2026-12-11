@@ -16,7 +16,7 @@ export function mount(el) {
         </span>
         <span class="footer-line footer-line-r">${rule}</span>
       </div>
-      <p class="footer-tag">For three.js and WebGPU scenes, on Apple silicon.</p>
+      <p class="footer-tag">For three.js and WebGPU scenes, on macOS, Windows and Linux.</p>
       <p class="footer-meta">
         <span>MIT license</span>
         <span class="footer-dot" aria-hidden="true">·</span>

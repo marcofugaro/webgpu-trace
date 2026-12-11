@@ -17,12 +17,15 @@
  * recording reads the GPU's performance counters: what keeps each pass busiest. The page's fps comes from its frames
  * just before the recording, which costs CPU time. With --gpu-clock, powermetrics samples the GPU's clock meanwhile,
  * through sudo. Low Power Mode, which lowers the clocks, gets a warning.
+ *
+ * On Windows and Linux, WebGPU timestamp queries time the passes instead (lib/timestamps.js): no counters, frame
+ * capture, shader profile or GPU clock.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { enableCompileCache } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { captureInChild, profileFrame, profilingAvailable, replayFrame } from './lib/capture.js'
 import { clickText, exportedEffects, findCheckbox, findObjects } from './lib/effects.js'
@@ -37,9 +40,13 @@ import { formatHtml, reportData } from './lib/format/html.js'
 import { acquireGpuLock } from './lib/gpu-lock.js'
 import { COLUMNS, chalk, heading, item, steps } from './lib/format/style.js'
 import { powerMode, startSudo, traceCounters, traceEffects, xctraceAvailable } from './lib/trace.js'
+import { installTimer, timeEffects } from './lib/timestamps.js'
 
 // The page hides the global `process`, and its performance.now() runs on the page's clock.
 const nodeProcess = process
+// Instruments, Metal capture and gpudebug run on macOS: elsewhere timestamp queries time the passes
+const MAC = nodeProcess.platform === 'darwin'
+const WINDOWS = nodeProcess.platform === 'win32'
 const now = performance.now.bind(performance)
 const log = console.log
 const error = (text) => log(item(chalk.red('✖'), text, { style: chalk.red }))
@@ -57,20 +64,24 @@ const FLAGS = [
   ['hide=name,name', '', 'Also costs the visibility of the three.js objects with these names.'],
   [
     'out=file',
-    '/tmp/<page>-<date>.trace',
-    'The trace document, for Instruments, and beside it the report as a page, as a .html, a Chrome trace, as a .json for DevTools, a frame for Xcode, as a .gputrace, the screenshot, as a .png, and the heatmaps of its shaders, where gpudebug profiles them.',
+    MAC ? '/tmp/<page>-<date>.trace' : join(tmpdir(), '<page>-<date>'),
+    MAC
+      ? 'The trace document, for Instruments, and beside it the report as a page, as a .html, a Chrome trace, as a .json for DevTools, a frame for Xcode, as a .gputrace, the screenshot, as a .png, and the heatmaps of its shaders, where gpudebug profiles them.'
+      : 'Where the captures go, by name: the report as a page, as a .html, a Chrome trace, as a .json for DevTools, and the screenshot, as a .png.',
   ],
   [
     'gpu-clock',
     'off',
-    "Measures the GPU's clock with powermetrics, through sudo, which asks for your password once: the report then warns when the clock held the fps back.",
+    "Measures the GPU's clock with powermetrics, through sudo, which asks for your password once: the report then warns when the clock held the fps back. macOS only.",
   ],
   [
     'size=WxH',
-    'a maximized Chrome tab, the main screen less its menu bar, Dock and 110 px of browser UI',
+    MAC || WINDOWS
+      ? `a maximized Chrome tab, the main screen less its ${MAC ? 'menu bar, Dock' : 'taskbar'} and 110 px of browser UI`
+      : '1440x790',
     'The window in CSS pixels.',
   ],
-  ['pixel-ratio=n', "the screen's", "The page's devicePixelRatio."],
+  ['pixel-ratio=n', MAC || WINDOWS ? "the screen's" : '1', "The page's devicePixelRatio."],
   ['timeout=s', '120', 'Longest wait for the page to load, or for a block of frames.'],
   [
     'toggle-tolerance=s',
@@ -99,7 +110,9 @@ function help() {
   log(
     heading(
       'webgpu-trace',
-      "a WebGPU page's GPU time per frame, per pass and per effect, and what limits each pass, from Instruments",
+      MAC
+        ? "a WebGPU page's GPU time per frame, per pass and per effect, and what limits each pass, from Instruments"
+        : "a WebGPU page's GPU time per frame, per pass and per effect, from WebGPU timestamp queries",
     ),
   )
   log()
@@ -131,13 +144,16 @@ if (!link) fail('Give the page to time', true)
 // progress, with spinners on a terminal, unless the page's console output shares it
 const { task, note, end } = steps({ animate: nodeProcess.stdout.isTTY && !args.includes('--logs') })
 
-const expand = (path) => path.replace(/^~(?=$|\/)/, homedir())
+const expand = (path) => path.replace(/^~(?=$|[\\/])/, homedir())
 const ROOT = nodeProcess.cwd()
 
 // The page's path in ROOT, with its query. Only local files: the page's code runs as Node code, unsandboxed.
 if (/^[a-z][a-z\d+.-]*:\/\//i.test(link)) fail(`${link}: give the page's file path in the project, like index.html`)
 const QUERY = link.includes('?') ? link.slice(link.indexOf('?')) : ''
+// with / on Windows too, as the page's URL takes it
 const PAGE_FILE = relative(ROOT, resolve(ROOT, expand(link.slice(0, link.length - QUERY.length))))
+  .split(sep)
+  .join('/')
 const PAGE = PAGE_FILE + QUERY
 // Vite serves public/ at the root
 const isFile = (path) => statSync(join(ROOT, path), { throwIfNoEntry: false })?.isFile() ?? false
@@ -146,8 +162,10 @@ if (PAGE_FILE.startsWith('..') || ![PAGE_FILE, join('public', PAGE_FILE)].some(i
 }
 
 // By default the page renders like a tab of a maximized Chrome window: the main screen less its menu bar and Dock,
-// less 110 px of tabs, toolbar and bookmarks, at the screen's pixel ratio. macOS reports the screen through AppKit.
+// or its taskbar, less 110 px of tabs, toolbar and bookmarks, at the screen's pixel ratio. macOS reports the screen
+// through AppKit, Windows through .NET. Linux, often without a screen, gets the fallback.
 const CHROME_UI_HEIGHT = 110
+const FALLBACK_TAB = { size: '1440x790', pixelRatio: 1 }
 function tabOnScreen() {
   try {
     const script =
@@ -161,10 +179,32 @@ function tabOnScreen() {
     )
     return { size: `${Math.floor(width)}x${Math.floor(height) - CHROME_UI_HEIGHT}`, pixelRatio }
   } catch {
-    return { size: '1440x790', pixelRatio: 1 }
+    return FALLBACK_TAB
   }
 }
-const tab = tabOnScreen()
+// PowerShell runs unaware of DPI, so Windows scales the screen it sees down by the DPI it applied at sign-in, the
+// primary screen's, which over 96 is the pixel ratio
+function tabOnWindows() {
+  try {
+    const script =
+      'Add-Type -AssemblyName System.Windows.Forms; $s = [System.Windows.Forms.Screen]::PrimaryScreen; ' +
+      "$d = (Get-ItemProperty 'HKCU:\\Control Panel\\Desktop\\WindowMetrics' -ErrorAction SilentlyContinue)" +
+      '.AppliedDPI; ' +
+      'ConvertTo-Json @($s.WorkingArea.Width, $s.WorkingArea.Height, $d)'
+    const [width, height, dpi] = JSON.parse(
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 20_000,
+      }),
+    )
+    const pixelRatio = dpi ? Math.round((dpi / 96) * 100) / 100 : 1
+    return { size: `${Math.floor(width)}x${Math.floor(height) - CHROME_UI_HEIGHT}`, pixelRatio }
+  } catch {
+    return FALLBACK_TAB
+  }
+}
+const tab = MAC ? tabOnScreen() : WINDOWS ? tabOnWindows() : FALLBACK_TAB
 const [WIDTH, HEIGHT] = flag('size', tab.size).split('x').map(Number)
 const PIXEL_RATIO = Number(flag('pixel-ratio', tab.pixelRatio))
 // durations are flagged in seconds and kept in ms, rounded clear of float noise
@@ -193,7 +233,8 @@ const FRAMES_IN_FLIGHT = 2
 // the page's time advances 1/60 s per frame, so its animation does the same work in every frame
 const CLOCK = 'pinned'
 const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
-const OUT = resolve(expand(flag('out', `/tmp/${basename(PAGE_FILE, '.html')}-${stamp}.trace`)))
+const base = `${basename(PAGE_FILE, '.html')}-${stamp}`
+const OUT = resolve(expand(flag('out', MAC ? `/tmp/${base}.trace` : join(tmpdir(), base))))
 // the canvas as the recording starts, beside the trace
 const SHOT = OUT.replace(/(\.trace)?$/, '.png')
 const valid =
@@ -219,7 +260,7 @@ setInterval(sampleSpace, 500).unref()
 const bytes = (count) =>
   count < 2 ** 30 ? `${(count / 2 ** 20).toFixed(0)} MB` : `${(count / 2 ** 30).toFixed(1)} GB`
 
-if (!xctraceAvailable()) {
+if (MAC && !xctraceAvailable()) {
   fail(
     "xctrace can't record here. Install Xcode, select it with `sudo xcode-select -s /Applications/Xcode.app` and " +
       'accept its license with `sudo xcodebuild -license accept`.',
@@ -228,6 +269,7 @@ if (!xctraceAvailable()) {
 log()
 // asked for now, as a password prompt minutes into the run would stall it
 const GPU_CLOCK = args.includes('--gpu-clock')
+if (GPU_CLOCK && !MAC) fail('--gpu-clock samples the GPU with powermetrics, on macOS only')
 const SUDO = GPU_CLOCK && startSudo({ log: note })
 const GPUTRACE = OUT.replace(/(\.trace)?$/, '.gputrace')
 const HEATMAPS = OUT.replace(/(\.trace)?$/, '.heatmaps')
@@ -251,16 +293,19 @@ if (LOCK.waited > 0) {
 if (!LOCK.held) note(`Running without the GPU lock: ${LOCK.reason}`)
 // a frame captured for Xcode, which gpudebug profiles where it can: where it can't, the notes say why. Checked under
 // the lock, as the check ends every gpudebug session. gpudebug may take a while to answer, so the page loads meanwhile.
-const PROFILING = profilingAvailable().catch((thrown) => ({
-  available: false,
-  reason: `The shaders weren't profiled: gpudebug couldn't be checked, ${thrown.message}.`,
-}))
+const PROFILING = MAC
+  ? profilingAvailable().catch((thrown) => ({
+      available: false,
+      reason: `The shaders weren't profiled: gpudebug couldn't be checked, ${thrown.message}.`,
+    }))
+  : Promise.resolve({ available: false, reason: null })
 
 // The GPU's statistics from ioreg: its load as a percentage, and how many times since the Mac started it split a
 // render pass and recovered from a hang or fault. A pass splits when its geometry overflows the tiler's parameter
 // buffer: the GPU writes what it has drawn so far to memory and reads it back to go on. ioreg reports the load since
 // anyone last read it, so the first read can describe the previous run.
 function readGpu() {
+  if (!MAC) return { busy: Number.NaN, splits: Number.NaN, recoveries: Number.NaN }
   try {
     const text = execFileSync('ioreg', ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator'], { encoding: 'utf8' })
     const number = (name) => Number(text.match(new RegExp(`"${name}"=(\\d+)`))?.[1] ?? Number.NaN)
@@ -274,12 +319,14 @@ function readGpu() {
   }
 }
 // Another GPU client shares the GPU, and Instruments leaves out the frames it shared: read twice, keep the second.
-readGpu()
-await new Promise((resolve) => setTimeout(resolve, 150))
+if (MAC) {
+  readGpu()
+  await new Promise((resolve) => setTimeout(resolve, 150))
+}
 const START = readGpu()
 const { busy } = START
 // Low Power Mode lowers the GPU's and CPU's clocks
-const POWER = powerMode()
+const POWER = MAC ? powerMode() : null
 
 // the page's console output stays out of the report, unless --logs; its errors and warnings are listed at the end
 if (!args.includes('--logs')) {
@@ -308,14 +355,18 @@ const { CACHE } = await import(nodePage('files.js'))
 enableCompileCache(join(CACHE, 'compile'))
 const { openPage } = await import(nodePage('index.js'))
 
+// timestamp queries for the page's passes off macOS, installed before watchMemory to keep their buffers out of it
+const TIMER = MAC ? null : installTimer()
 // the textures and buffers the page creates, and their sizes
 const MEMORY = watchMemory()
 // the compute pipelines the page builds, for the threads their kernels' registers allow a threadgroup, where the GPU
 // limits them: null elsewhere
 let WATCH = null
-try {
-  WATCH = (await import('./lib/registers.js')).watchPipelines(CACHE)
-} catch {}
+if (MAC) {
+  try {
+    WATCH = (await import('./lib/registers.js')).watchPipelines(CACHE)
+  } catch {}
+}
 // every recording's passes, with the pipelines they run
 const recorded = []
 const label = () => {
@@ -511,11 +562,13 @@ try {
       return frameWork
     },
   }
-  task('Recording with Instruments', { still: true })
+  if (!MAC) frameWork = Promise.resolve({ captured: false, replay: null, error: null })
+  task(MAC ? 'Recording with Instruments' : 'Recording with timestamp queries', { still: true })
 
   recording = true
-  const { summary, missing, gpu, work } = await traceEffects(page, toggles, {
+  const { summary, missing, gpu, work } = await (MAC ? traceEffects : timeEffects)(page, toggles, {
     alongside,
+    timer: TIMER,
     output: OUT,
     pid: nodeProcess.pid,
     clock: SUDO,
@@ -543,28 +596,30 @@ try {
   const warnings = []
   // what keeps each pass busiest, from a short recording of its own: the counters make a large trace
   let limits = null
-  try {
-    task('Recording the GPU counters', { still: true })
-    limits = await traceCounters(page, {
-      output: OUT.replace(/(\.trace)?$/, '-counters.trace'),
-      pid: nodeProcess.pid,
-      label,
-      group: passGroup,
-      frameMs: summary.frameMs,
-      timeout: TIMEOUT_MS,
-      log: task,
-    })
-    if (limits.size === 0) {
-      notes.push(
-        limits.shared > 0
-          ? "No limits: the GPU counters cover the whole GPU, and another process's work ran through all the " +
-              "page's passes."
-          : "Instruments recorded no GPU counters for the page's passes.",
-      )
+  if (MAC) {
+    try {
+      task('Recording the GPU counters', { still: true })
+      limits = await traceCounters(page, {
+        output: OUT.replace(/(\.trace)?$/, '-counters.trace'),
+        pid: nodeProcess.pid,
+        label,
+        group: passGroup,
+        frameMs: summary.frameMs,
+        timeout: TIMEOUT_MS,
+        log: task,
+      })
+      if (limits.size === 0) {
+        notes.push(
+          limits.shared > 0
+            ? "No limits: the GPU counters cover the whole GPU, and another process's work ran through all the " +
+                "page's passes."
+            : "Instruments recorded no GPU counters for the page's passes.",
+        )
+      }
+    } catch (thrown) {
+      if (thrown?.constructor !== Error) throw thrown
+      notes.push(`The GPU counters weren't recorded: ${thrown.message}`)
     }
-  } catch (thrown) {
-    if (thrown?.constructor !== Error) throw thrown
-    notes.push(`The GPU counters weren't recorded: ${thrown.message}`)
   }
   // the frame captured and replayed as the first recording saved, its shaders timed by the passes they ran in
   let shaders = null
@@ -667,14 +722,14 @@ try {
   const memory = MEMORY.live()
   const report = { title, frame, fps, clockBound, limits, threads, shaders, heatmaps, memory, resources, notes, warnings }
   const first = summary.recordings > 1 ? `, the first of ${summary.recordings} recordings` : ''
-  const traceSize = `${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}`
+  const traceSize = MAC ? `${(sizeOf(OUT) / 2 ** 20).toFixed(0)} MB${first}` : null
   // the page's data, its heatmaps at full size, before the report prints, as they take a few seconds
   let pageData = null
   try {
     task('Writing the report as a page')
     const { renderer } = caught
     const files = [
-      { name: 'Trace', path: OUT, about: `${traceSize}, to open in Instruments` },
+      MAC && { name: 'Trace', path: OUT, about: `${traceSize}, to open in Instruments` },
       chromeTrace && { name: 'Chrome trace', path: CHROME_TRACE, about: 'to open in Chrome DevTools' },
       gputrace && { name: 'GPU trace', path: GPUTRACE, about: 'to open in Xcode' },
       maps && { name: 'Heatmaps', path: HEATMAPS, about: "its shaders' heatmaps, as gpudebug saved them" },
@@ -687,6 +742,7 @@ try {
       ratio: renderer ? `renderer pixelRatio ${renderer.getPixelRatio()}` : `devicePixelRatio ${PIXEL_RATIO}`,
       command: ['webgpu-trace', ...args].join(' '),
       files,
+      gpu: TIMER?.gpus.join(', ') || null,
     }
     const all = { ...report, shaders: every ?? shaders, work, shot: saved ? SHOT : null, issues }
     pageData = await reportData(summary, all, run)
@@ -695,7 +751,7 @@ try {
   }
   end()
   log(formatTrace(summary, report))
-  trace = `${chalk.cyan(OUT)} ${chalk.dim(`${traceSize}, to open in Instruments`)}`
+  if (MAC) trace = `${chalk.cyan(OUT)} ${chalk.dim(`${traceSize}, to open in Instruments`)}`
   if (pageData) {
     try {
       writeFileSync(HTML, formatHtml(pageData))
@@ -714,7 +770,9 @@ try {
   error(message)
   for (const line of rest) log(chalk.dim(`    ${line.trim()}`))
   sampleSpace()
-  if (recording && lowest.free < LOW_SPACE) log(item(chalk.yellow('▲'), lowSpaceNote(), { style: chalk.yellow }))
+  if (MAC && recording && lowest.free < LOW_SPACE) {
+    log(item(chalk.yellow('▲'), lowSpaceNote(), { style: chalk.yellow }))
+  }
   failed = true
 }
 // the page's errors and warnings

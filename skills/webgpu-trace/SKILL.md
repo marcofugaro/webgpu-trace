@@ -1,16 +1,20 @@
 ---
 name: webgpu-trace
-description: Profile a WebGPU or three.js page's GPU performance on macOS with Xcode's Instruments, from the command line. Reports the GPU time per frame, per render or compute pass, per effect (bloom, shadows, any switch) and per shader, what holds each back (math, branching, texture reads, caches, memory), register spills, GPU memory by texture and buffer, and heatmaps of where on screen fragment shaders spend their time. Use it when asked why a WebGPU or three.js scene is slow or misses 60 fps, which pass, shader, effect or object costs the most, how much GPU memory a scene holds, or whether an optimization made the GPU faster.
+description: Profile a WebGPU or three.js page's GPU performance from the command line, on macOS with Xcode's Instruments or on Windows and Linux with WebGPU timestamp queries. Reports the GPU time per frame, per render or compute pass, per effect (bloom, shadows, any switch) and per shader, what holds each back (math, branching, texture reads, caches, memory), register spills, GPU memory by texture and buffer, and heatmaps of where on screen fragment shaders spend their time. Use it when asked why a WebGPU or three.js scene is slow or misses 60 fps, which pass, shader, effect or object costs the most, how much GPU memory a scene holds, or whether an optimization made the GPU faster.
 ---
 
 # webgpu-trace
 
 `webgpu-trace` runs a WebGPU page in Node, on Dawn and the Mac's Metal GPU, without a browser or a dev server. It
-records the page with Instruments' `xctrace` and prints a plain-text report.
+records the page with Instruments' `xctrace` and prints a plain-text report. On Windows and Linux, Dawn runs on D3D12 or
+Vulkan and WebGPU timestamp queries time the passes.
 
 ## Requirements
 
 - macOS with Xcode installed, opened once to accept its license: `xcrun xctrace version` must work.
+- Or Windows, or Linux with a Vulkan driver, on a GPU whose driver has WebGPU timestamp queries. The report then has
+  no Shaders, Limits or Heatmaps, render passes aren't split into Vertex and Fragment, and there's no `.trace`,
+  `.gputrace` or `--gpu-clock`.
 - Node.js 22.15 or newer.
 - For the Shaders and Heatmaps sections: an M3 or later, macOS 27, a GUI login session and Developer Mode. Turning on
   Developer Mode takes the user's password, so ask them to run `sudo DevToolsSecurity -enable`. Without these the
@@ -29,11 +33,11 @@ npx -y webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
 - Give a file path in the project, never a URL. Files in `public/` are served at the root too. The page's code runs as
   Node code, unsandboxed: run only pages you trust.
 - A run takes a few minutes, more with more effects. It waits as long as another run, or any job holding the
-  machine-wide lock `/tmp/gpu-lock`, uses the GPU, and says who holds it. Run it in the background or with a timeout
-  of 10 minutes or more. Run one at a time, with no other GPU work going.
+  machine-wide lock `/tmp/gpu-lock` (in the temp folder on Windows), uses the GPU, and says who holds it. Run it in
+  the background or with a timeout of 10 minutes or more. Run one at a time, with no other GPU work going.
 - Don't pass `--gpu-clock` unless the user is there to type it: it asks for a sudo password.
-- A run can save over 1 GB, by default at `/tmp/<page>-<date>.*`. `--out` must name a file that doesn't exist yet.
-  Delete old runs' files when the disk runs low.
+- A run can save over 1 GB, by default at `/tmp/<page>-<date>.*`, on Windows `%TEMP%\<page>-<date>.*`. `--out` must
+  name a file that doesn't exist yet. Delete old runs' files when the disk runs low.
 - For runs you will compare, pass the same `--size` and `--pixel-ratio`: by default both follow the main screen.
 
 | Flag | Default | |
@@ -43,13 +47,13 @@ npx -y webgpu-trace examples/sky.html --toggle=Bloom/Enabled --hide=Trees
 | `--toggle=name,folder/name` | the exported effects | The effects to cost: exported ones, or checkboxes by label (`Bloom/Enabled` is the "Enabled" checkbox in lil-gui's "Bloom" folder). `none` costs none. |
 | `--toggle-rounds=n` | 3 | Times each effect is switched off and on in one recording. |
 | `--hide=name,name` | | Also costs the visibility of these three.js objects, by name. |
-| `--out=file` | `/tmp/<page>-<date>.trace` | The trace, with the other files beside it. |
+| `--out=file` | `/tmp/<page>-<date>.trace` | The trace, with the other files beside it. On Windows and Linux, the files' name. |
 | `--size=WxH` | a maximized Chrome tab | The window in CSS pixels. |
 | `--pixel-ratio=n` | the screen's | The page's `devicePixelRatio`. |
 | `--timeout=s` | 120 | Longest wait for the page to load, or for a block of frames. |
 | `--toggle-tolerance=s` | 0.0005 | An effect has settled once its cost's 95% interval is within ± this. |
 | `--logs` | off | Shows the page's console output, to debug a page that fails to load. |
-| `--gpu-clock` | off | Samples the GPU's clock through sudo, which asks for a password. |
+| `--gpu-clock` | off | Samples the GPU's clock through sudo, which asks for a password. macOS only. |
 
 ## Cost an effect
 
@@ -77,7 +81,7 @@ First open the screenshot, the `.png` the report lists at its end, to check that
 start screen (pass `--click`), a loader (raise `--settle`) or an error. Then read the sections in order:
 
 - **GPU time**: the frame's GPU time against the 16.67 ms of 60 fps, and its largest passes. The page's fps is on the
-  heading line. Vertex, Fragment and Compute split the time by stage.
+  heading line. Vertex, Fragment and Compute split the time by stage, or on Windows and Linux Render and Compute.
 - **Passes**: each pass's GPU time a frame. Passes go by three.js's scene and render target names, like
   `scene → output`, or by their WebGPU labels.
 - **Effects**: what each effect adds to the frame, ± its margin of error, 95% sure. When the margin is larger than the
@@ -111,7 +115,7 @@ Chrome DevTools' Performance panel or Perfetto.
 | instructions | A simpler shader, or a cheaper level of detail where they're high. |
 
 Check every change with a run before and a run after, with the same flags, and compare the frame's and the passes'
-times. Timings from different Macs aren't comparable. A change within an effect's ± margin is noise. Instruction counts
+times. Timings from different machines aren't comparable. A change within an effect's ± margin is noise. Instruction counts
 vary between profiles of one frame: don't read a change in them as a regression.
 
 ## Pitfalls

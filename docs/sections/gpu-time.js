@@ -295,7 +295,9 @@ export function mount(el) {
       index: '01',
       name: 'GPU time',
       detail: `the page ran at ${gpuTime.fps} fps · │ marks ${ms2(BUDGET_MS)}, 60 fps`,
-      lede: "How long the GPU takes to draw a frame, timed by Xcode's Instruments.",
+      lede:
+        "How long the GPU takes to draw a frame, timed by Xcode's Instruments, or by WebGPU timestamp queries on " +
+        'Windows and Linux.',
     }),
     statsPanel(),
     graphPanel(),
